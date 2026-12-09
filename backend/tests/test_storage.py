@@ -1,3 +1,5 @@
+import hashlib
+
 from fastapi.testclient import TestClient
 
 from app.main import create_app
@@ -43,3 +45,18 @@ def test_source_types_share_retrieval_budget(api, dataset):
     result = api.post(P + "/research/TEST-A/run").json()
     assert len(result["analyzed_evidence_ids"]) == 96
     assert any(c["claim"] == "Revenue rose." and c["support_status"] == "supported" for c in result["claims"])
+
+
+def test_blank_jsonl_lines_are_skipped(dataset, tmp_path):
+    folder, manifest, _, save = dataset
+    prices = folder / "prices.jsonl"
+    prices.write_text(prices.read_text().replace("\n", "\n\n", 1) + "\n")  # a gap and a trailing blank line
+    spec = next(f for f in manifest["files"] if f["file"] == "prices.jsonl")
+    spec["sha256"] = hashlib.sha256(prices.read_bytes()).hexdigest()
+    save()
+    with TestClient(create_app(tmp_path / "blank.sqlite3", folder, key="fixture-key"),
+                    headers={"X-Desk-Key": "fixture-key"}) as client:
+        admitted = client.post(P + "/dataset/ingest")
+        assert admitted.status_code == 200, admitted.text
+        stats = next(f for f in admitted.json()["files"] if f["file"] == "prices.jsonl")
+        assert stats["rows"] == 6 and stats["stored"] == 6

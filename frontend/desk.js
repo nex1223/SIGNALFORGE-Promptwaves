@@ -45,8 +45,9 @@ async function api(path, {method='GET',body,key=state.key}={}) {
   const headers={'X-Desk-Key':key};
   if(body!==undefined) headers['Content-Type']='application/json';
   const response=await fetch('/api/v1/'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',credentials:'omit',redirect:'error'});
-  const data=await response.json();
-  if(!response.ok) throw new Error((data.error || 'Request failed')+(data.request_id?' · '+data.request_id:''));
+  let data=null;
+  try{data=await response.json();}catch{if(response.ok)throw new Error('The desk sent an unreadable response. Retry.');}
+  if(!response.ok) throw new Error((data?.error || 'Request failed with status '+response.status+'.')+(data?.request_id?' · '+data.request_id:''));
   return data;
 }
 async function readEntity(key,entity,view) {

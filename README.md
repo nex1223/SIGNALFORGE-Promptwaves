@@ -1,5 +1,7 @@
 # SignalForge
 
+[![tests](https://github.com/nex1223/SIGNALFORGE-Promptwaves/actions/workflows/tests.yml/badge.svg)](https://github.com/nex1223/SIGNALFORGE-Promptwaves/actions/workflows/tests.yml)
+
 SignalForge is the PromptWaves paper research desk: a FastAPI backend with a browser frontend that the same server delivers. It follows a claim from an anonymised source passage through the Bull, Bear, Forensic and Judge roles to a versioned probability and a constrained paper portfolio. A judge can release an event and retrieve both sides of the decision.
 
 **Data status.** The supplied project material contained the blueprint and rules. The official market files, cutoff, horizon and target definition have yet to be supplied. A fresh desk reports `awaiting_dataset`. All numbers in the included walkthrough come from synthetic regression fixtures.
@@ -13,7 +15,7 @@ cd backend
 ../.venv/bin/python serve.py
 ```
 
-The launcher asks for the private desk key without echoing it, then listens on `127.0.0.1:8000`. Reuse that key in the `X-Desk-Key` header. The API reference at `http://127.0.0.1:8000/docs` works offline. The machine-readable schema is at `/openapi.json`.
+The launcher asks for the private desk key without echoing it, then listens on `127.0.0.1:8000`. The key needs at least 16 characters. `python3 -c "import secrets; print(secrets.token_urlsafe(18))"` generates a suitable one. Reuse that key in the `X-Desk-Key` header. The API reference at `http://127.0.0.1:8000/docs` works offline. The machine-readable schema is at `/openapi.json`.
 
 For a clean Linux or WSL installation, start in the project root.
 
@@ -110,7 +112,7 @@ The following is a template. Replace every bracketed value from the official mat
 | `primary`, `secondary` | The operator maps primary records and unverified feeds separately. Every passage still goes through the integrity checks. |
 | `judge_reference` | Optional judging material explicitly authorised for release. Assign a supplied event ID via `columns.source_id` for live corroboration. Only matching ID, exact text and entity can release it. Other affected entities must be linked by the supplied rows. |
 
-An optional `target` object has fields `kind` (`positive_return` or `outperformance`), `definition`, `benchmark`, `horizon` and `source_locator`. Other target types need an adapter. The importer accepts UTF-8 CSV with a header or JSON Lines with flat, consistent column names. A source file is limited to 64 MiB and a passage to 12,000 characters. For packaged documents or additional formats, extract reviewable passages into an approved table with meaningful source identifiers before admission. Keep the official originals for provenance review.
+An optional `target` object has fields `kind` (`positive_return` or `outperformance`), `definition`, `benchmark`, `horizon` and `source_locator`. Other target types need an adapter. The importer accepts UTF-8 CSV with a header or JSON Lines with flat, consistent column names. Blank lines in JSON Lines files are ignored, and record numbers still follow the file's line numbers. A source file is limited to 64 MiB and a passage to 12,000 characters. For packaged documents or additional formats, extract reviewable passages into an approved table with meaningful source identifiers before admission. Keep the official originals for provenance review.
 
 Replaying the same manifest verifies the file hashes and returns the original receipt. A changed dataset needs its own SQLite ledger. Corrections and releases create new records.
 
@@ -167,7 +169,7 @@ The scorer rejects releases preceding the forecast and future release times. Res
 
 The paper engine ranks eligible entities by favorable probability, breaking ties by entity code. Demo settings cap each position at 20%, each sector at 35%, total invested at 80% and historical drawdown at 10%. Configure the four fractions via the server-side JSON environment variable `SIGNALFORGE_LIMITS` with keys `position`, `sector`, `gross` and `max_drawdown`. Stress replays buy-and-hold positions and cash over matching supplied close dates. If the combined history is incomplete or drawdown breaches the configured limit, the proposal is recorded and the published allocation is cash. Stress results describe the supplied history. Sharpe and live returns are unavailable.
 
-Source text has no tool permissions. The desk bounds writes to 60 per minute per server process and request bodies to 64 KiB. Run a single worker for this shared judging desk. SQLite serialises writes and rejects updates and deletes to ledger records. The local operator controls the files and configuration. The shared desk key grants access to the whole desk. Private data, credentials and the database belong outside Git.
+Source text has no tool permissions. The desk bounds writes to 60 per minute per server process and request bodies to 64 KiB. After 30 failed key attempts within a minute, it pauses every key check, the correct key included, until the minute has passed. Run a single worker for this shared judging desk. SQLite serialises writes and rejects updates and deletes to ledger records. The local operator controls the files and configuration. The shared desk key grants access to the whole desk. Private data, credentials and the database belong outside Git. [SECURITY.md](SECURITY.md) describes the threat model, the controls and how to report a problem.
 
 ## Model and tooling disclosure
 

@@ -13,7 +13,7 @@ def inspect(path):
         if path.suffix == ".csv":
             columns = next(csv.reader(source, strict=True))
         elif path.suffix == ".jsonl":
-            columns = list(json.loads(next(source)).keys())
+            columns = list(json.loads(next(line for line in source if line.strip())).keys())
         else:
             raise ValueError("Expected .csv or .jsonl research input.")
     return {"file": path.name, "sha256": checksum, "columns": columns}

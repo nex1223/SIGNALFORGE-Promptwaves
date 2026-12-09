@@ -216,6 +216,35 @@ def test_body_limit_rate_limit_and_no_overposting(tmp_path, admitted):
         assert response.status_code == 429 and response.json()["request_id"] == response.headers["x-request-id"]
 
 
+def test_repeated_wrong_keys_pause_every_key_check(tmp_path):
+    app = create_app(tmp_path / "guess.db", tmp_path, key="fixture-key", failed_keys_per_minute=3)
+    with TestClient(app) as c:
+        for guess in ("a", "b", "c"):
+            assert c.get(P + "/forecasts", headers={"X-Desk-Key": guess}).status_code == 401
+        # The correct key is refused too while paused, so a guess cannot be confirmed.
+        paused = c.get(P + "/forecasts", headers={"X-Desk-Key": "fixture-key"})
+        assert paused.status_code == 429 and "failed key attempts" in paused.json()["error"]
+        assert c.get(P + "/health").status_code == 200
+        page = c.get("/")
+        assert page.headers["x-frame-options"] == "DENY"
+        assert "camera=()" in page.headers["permissions-policy"]
+
+
+def test_unexpected_errors_answer_in_json(tmp_path):
+    app = create_app(tmp_path / "boom.db", tmp_path, key="fixture-key")
+
+    @app.get(P + "/boom")
+    def boom():
+        raise RuntimeError("internal detail that must not reach the client")
+
+    with TestClient(app, headers={"X-Desk-Key": "fixture-key"}) as c:
+        response = c.get(P + "/boom")
+        body = response.json()
+        assert response.status_code == 500 and "internal detail" not in response.text
+        assert body["request_id"] == response.headers["x-request-id"]
+        assert response.headers["x-frame-options"] == "DENY"
+
+
 def test_supplied_clock():
     assert clock_value("2024-05-01T04:00:00+04:00", "iso8601") == clock_value("2024-05-01", "iso8601")
     with pytest.raises(ValueError):

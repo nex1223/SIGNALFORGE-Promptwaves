@@ -35,11 +35,15 @@ AUTH = APIKeyHeader(name="X-Desk-Key", auto_error=False)
 
 class DeskBoundary:
     """Authenticate before reading bodies. Bound chunked transfers as well as declared lengths."""
-    def __init__(self, app, key, mutations_per_minute):
+    def __init__(self, app, key, mutations_per_minute, failed_keys_per_minute):
         self.app = app
         self.key = key.encode() if key else None
         self.limit = mutations_per_minute
         self.window = deque()
+        # Failed key attempts across the whole desk. Past the limit every key check pauses for the
+        # rest of the minute, the correct key included; otherwise a 200 would confirm a guess.
+        self.failed_limit = failed_keys_per_minute
+        self.failures = deque()
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -49,22 +53,45 @@ class DeskBoundary:
         headers = Headers(scope=scope)
         path = scope["path"]
 
+        started = False
+
         async def respond(message):
+            nonlocal started
             if message["type"] == "http.response.start":
+                started = True
                 message["headers"] = list(message.get("headers", [])) + [
                     (b"x-request-id", request_id.encode()), (b"cache-control", b"no-store"),
-                    (b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"no-referrer")]
+                    (b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"no-referrer"),
+                    (b"x-frame-options", b"DENY"),
+                    (b"permissions-policy", b"camera=(), microphone=(), geolocation=(), payment=()")]
             await send(message)
 
         async def reject(code, detail):
             response = JSONResponse({"error": detail, "request_id": request_id}, status_code=code)
             await response(scope, receive, respond)
 
+        async def forward(body_receive):
+            # Unexpected errors still answer in JSON with the request ID and security headers.
+            # The traceback goes to the server log only.
+            try:
+                await self.app(scope, body_receive, respond)
+            except Exception:
+                LOG.exception("Unhandled error request_id=%s", request_id)
+                if started:
+                    raise
+                await reject(500, "Unexpected server error. Quote the request ID when reporting it.")
+
         if path.startswith(PREFIX) and path != PREFIX + "/health":
             keys = headers.getlist("x-desk-key")
             if not self.key:
                 return await reject(503, "Configure a desk key to enable access.")
+            current = time.monotonic()
+            while self.failures and self.failures[0] <= current - 60:
+                self.failures.popleft()
+            if len(self.failures) >= self.failed_limit:
+                return await reject(429, "Too many failed key attempts. Try again in one minute.")
             if len(keys) != 1 or not hmac.compare_digest(keys[0].encode("latin-1"), self.key):
+                self.failures.append(current)
                 return await reject(401, "Desk authentication required.")
         if scope["method"] in {"POST", "PUT", "PATCH"}:
             if not path.startswith(PREFIX + "/"):
@@ -99,11 +126,12 @@ class DeskBoundary:
                 delivered = True
                 return {"type": "http.request", "body": bytes(body), "more_body": False}
 
-            return await self.app(scope, replay, respond)
-        return await self.app(scope, receive, respond)
+            return await forward(replay)
+        return await forward(receive)
 
 
-def create_app(database=None, dataset_dir=None, key=None, limits=None, mutations_per_minute=60):
+def create_app(database=None, dataset_dir=None, key=None, limits=None, mutations_per_minute=60,
+               failed_keys_per_minute=30):
     database = Path(database or os.environ.get("SIGNALFORGE_DB", ROOT / "data" / "signalforge.sqlite3"))
     dataset_dir = Path(dataset_dir or os.environ.get("SIGNALFORGE_DATASET", ROOT / "data" / "official"))
     key = key if key is not None else os.environ.get("SIGNALFORGE_DESK_KEY")
@@ -116,7 +144,8 @@ def create_app(database=None, dataset_dir=None, key=None, limits=None, mutations
 
     app = FastAPI(title="SignalForge Research Desk", version="1.0", description=DISCLOSURE, lifespan=lifespan,
                   docs_url=None, redoc_url=None)
-    app.add_middleware(DeskBoundary, key=key, mutations_per_minute=mutations_per_minute)
+    app.add_middleware(DeskBoundary, key=key, mutations_per_minute=mutations_per_minute,
+                       failed_keys_per_minute=failed_keys_per_minute)
     protected = [Depends(AUTH)]
 
     def error(req, status, message):
@@ -240,18 +269,16 @@ def create_app(database=None, dataset_dir=None, key=None, limits=None, mutations
     def forecasts(limit: Annotated[int, Query(ge=1, le=200)] = 50,
                   offset: Annotated[int, Query(ge=0)] = 0, entity_code: str | None = None,
                   view: Literal["live", "historical"] | None = None):
-        where = "kind IN ('forecast_live','forecast_historical')"
-        args = []
-        if entity_code is not None:
-            where += " AND entity=?"
-            args.append(entity_code)
-        if view is not None:
-            where += " AND kind=?"
-            args.append("forecast_" + view)
+        # One fixed statement; a filter left as NULL matches every row.
+        params = {"entity": entity_code, "kind": "forecast_" + view if view else None,
+                  "limit": limit, "offset": offset}
         with transaction(database) as db:
-            rows = db.execute("SELECT body FROM ledger WHERE " + where + " ORDER BY seq DESC LIMIT ? OFFSET ?",
-                              (*args, limit, offset))
-            count = db.execute("SELECT COUNT(*) FROM ledger WHERE " + where, args).fetchone()[0]
+            rows = db.execute("SELECT body FROM ledger WHERE kind IN ('forecast_live','forecast_historical') "
+                              "AND (:entity IS NULL OR entity = :entity) AND (:kind IS NULL OR kind = :kind) "
+                              "ORDER BY seq DESC LIMIT :limit OFFSET :offset", params)
+            count = db.execute("SELECT COUNT(*) FROM ledger WHERE kind IN ('forecast_live','forecast_historical') "
+                               "AND (:entity IS NULL OR entity = :entity) AND (:kind IS NULL OR kind = :kind)",
+                               params).fetchone()[0]
             return {"forecasts": [json.loads(r[0]) for r in rows], "total": count, "calibration": scores(db),
                     "disclosure": DISCLOSURE}
 

@@ -58,6 +58,8 @@ def rows(payload, filename):
             yield index, row
     else:
         for index, line in enumerate(stream, 1):
+            if not line.strip():
+                continue  # blank lines, such as a trailing one, carry no record; numbering still follows the file
             row = json.loads(line, object_pairs_hook=unique_dict)
             if not isinstance(row, dict):
                 raise ValueError("Expected a JSON object on each line.")

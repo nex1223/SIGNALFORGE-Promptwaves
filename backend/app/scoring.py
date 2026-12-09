@@ -41,5 +41,10 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if not args.database.is_file():
         parser.error("Database does not exist.")
-    with transaction(args.database, write=True) as conn:
-        print(json.dumps(resolve(conn, args.forecast_id, args.outcome, args.released_at, args.source)))
+    try:
+        with transaction(args.database, write=True) as conn:
+            print(json.dumps(resolve(conn, args.forecast_id, args.outcome, args.released_at, args.source)))
+    except Problem as exc:
+        parser.exit(2, f"Resolution refused: {exc.message}\n")
+    except ValueError as exc:
+        parser.exit(2, f"Resolution refused: {exc}\n")

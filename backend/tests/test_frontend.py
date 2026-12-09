@@ -1,7 +1,15 @@
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
-from serve import demo_app
+from serve import check_key, demo_app
+
+
+def test_launcher_refuses_guessable_keys():
+    for weak in ("", "   ", "short-key", "fifteen-chars!!"):
+        with pytest.raises(SystemExit):
+            check_key(weak)
+    assert check_key("  sixteen-chars-ok  ") == "sixteen-chars-ok"
 
 
 def test_frontend_starts_without_private_data(tmp_path):
