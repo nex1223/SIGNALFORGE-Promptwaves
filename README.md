@@ -41,13 +41,13 @@ To skip the key prompt, export `SIGNALFORGE_DESK_KEY` in the shell that starts t
 
 ## Open the desk in a browser
 
-The server that runs the API also serves the frontend. There is no build step: `frontend/` holds plain HTML, CSS and JavaScript, served at `/` and `/desk-assets/`.
+The server that runs the API also serves the frontend. There is no build step: `frontend/` holds plain HTML, CSS and JavaScript, served at `/` and `/desk-assets/`. Its typefaces, Instrument Serif and IBM Plex Mono, are self-hosted in `frontend/fonts/` under the SIL Open Font License, with each family's licence text alongside. IBM Plex Mono is shipped byte-for-byte as published, because its licence reserves the name "Plex" for unmodified files. Instrument Serif is a Latin subset.
 
 1. Start the server as above, then open `http://127.0.0.1:8000/`.
 2. Before you connect, the desk shows a synthetic walkthrough, labeled as such, from `examples/synthetic-walkthrough.json`. It makes no API calls.
 3. Select **Connect desk** and enter the key you chose at startup. The key is held in memory for that tab only. It is not written to cookies or storage. Reloading the page or selecting **Disconnect** clears it.
 
-The six views are Overview, Research, Forecasts, Portfolio, Market shocks and Dataset. A fresh desk shows empty states until the dataset is admitted. The Dataset view has the **Ingest local manifest** action. The page's Content Security Policy allows same-origin requests only, so the desk makes no external calls.
+The six views are Overview, Research, Forecasts, Portfolio, Market shocks and Dataset. A fresh desk shows empty states until the dataset is admitted. The Dataset view has the **Ingest local manifest** action. The page's Content Security Policy allows only same-origin scripts, styles, fonts and requests, so the desk makes no external calls.
 
 To try the full interface before official data arrives, start an isolated synthetic desk from `backend/`.
 

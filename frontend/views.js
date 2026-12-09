@@ -8,18 +8,9 @@ function esc(value) {
 function ui(parts, ...values) {
   return new Markup(parts.reduce((out, part, i) => out + part + (i < values.length ? esc(values[i]) : ''), ''));
 }
-const paths = {
-  overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
-  research:'M3 5c4-1 6-1 9 1 3-2 6-2 9-1v14c-3-1-6-1-9 1-3-2-6-2-9-1z M12 6v14',
-  forecasts:'M3 4v16h18 M6 15l4-5 4 3 6-8', portfolio:'M10 3a9 9 0 1 0 11 11H10z M14 2v8h8a9 9 0 0 0-8-8z',
-  shocks:'M13 2 4 14h6l-1 8 11-14h-7z', database:'M4 6c0-4 16-4 16 0s-16 4-16 0z M4 6v12c0 4 16 4 16 0V6 M4 12c0 4 16 4 16 0',
-  activity:'M2 12h5l3-8 4 16 3-8h5', layers:'m3 8 9-5 9 5-9 5z M3 12l9 5 9-5 M3 16l9 5 9-5',
-  cash:'M3 6h18v12H3z M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0', evidence:'M5 3h10l4 4v14H5z M14 3v5h5 M8 12h8 M8 16h6'
-};
 const pages = {overview:'Overview', research:'Research', forecasts:'Forecasts', portfolio:'Portfolio', shocks:'Market shocks', database:'Dataset'};
 // Matches the 620px breakpoint in desk.css. Phones get a narrower chart so its labels stay readable.
 const compact = matchMedia('(max-width:620px)');
-function icon(name) { return ui`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]}"/></svg>`; }
 const pct = n => Number.isFinite(n) ? new Intl.NumberFormat('en',{style:'percent',maximumFractionDigits:2}).format(n) : '—';
 const num = n => Number.isFinite(n) ? n.toLocaleString('en') : '—';
 const pretty = s => String(s ?? 'Unknown').replaceAll('_',' ');
@@ -27,7 +18,12 @@ const dated = s => s ? new Date(s).toLocaleString(undefined, {dateStyle:'medium'
 function delta(n) {
   if (!Number.isFinite(n)) return '—';
   const val = Math.round(n * 10000) / 100;
-  return (val > 0 ? '+' : '') + val + ' pp';
+  return (val > 0 ? '+' : val < 0 ? '−' : '') + Math.abs(val) + ' pp';
+}
+// A hairline filled to a share of its width. The width is SVG geometry because the CSP forbids style attributes.
+function rule(share, tone='') {
+  const width = Math.min(1, Math.max(0, share)) * 100;
+  return ui`<svg class="rule ${tone}" viewBox="0 0 100 2" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="2"/><rect class="fill" width="${width}" height="2"/></svg>`;
 }
 function tag(status) {
   const tone = ['admissible','supported','favorable','ready'].includes(status) ? 'good' :
@@ -44,14 +40,16 @@ function panel(title, body, control='', sub='') {
   return ui`<section class="panel"><div class="panelhead"><div><h2>${title}</h2>${sub && ui`<p>${sub}</p>`}</div>${control}</div>${body}</section>`;
 }
 function heading(title, description, options='') {
-  return ui`<div class="pagehead"><div><h1>${title}</h1><p>${description}</p></div><div class="controls">${options}</div></div>`;
+  return ui`<div class="pagehead"><div><div class="kicker ${state.key ? 'live' : ''}">${state.key ? 'Local desk' : 'Synthetic walkthrough'}</div><h1>${title}</h1><p>${description}</p></div><div class="controls">${options}</div></div>`;
 }
-function metric(label,value,note,symbol) {
-  return ui`<div class="metric"><div class="metriclabel">${label}${icon(symbol)}</div><b>${value}</b><small>${note}</small></div>`;
+function metric(label, value, note, share) {
+  return ui`<div class="metric"><div class="metriclabel">${label}</div><b>${value}</b><small>${note}</small>${Number.isFinite(share) ? rule(share) : ''}</div>`;
 }
+// Phones restack tables of three or more columns into labelled rows. The explicit roles keep the
+// table semantics that some browsers drop once CSS changes a table's display.
 function table(headers, rows, noData) {
   if (!rows.length) return empty(noData);
-  return ui`<div class="tablewrap"><table><thead><tr>${headers.map(h=>ui`<th scope="col">${h}</th>`)}</tr></thead><tbody>${rows.map(row=>ui`<tr>${row.map(cell=>ui`<td>${cell}</td>`)}</tr>`)}</tbody></table></div>`;
+  return ui`<div class="tablewrap"><table role="table" class="${headers.length>2?'wide':''}"><thead role="rowgroup"><tr role="row">${headers.map(h=>ui`<th scope="col" role="columnheader">${h}</th>`)}</tr></thead><tbody role="rowgroup">${rows.map(row=>ui`<tr role="row">${row.map((cell,i)=>ui`<td role="cell" data-label="${headers[i]}">${cell}</td>`)}</tr>`)}</tbody></table></div>`;
 }
 function timeline() {
   if (!state.key) return [{name:'Baseline',p:sample.forecast.probability}, ...sample.shocks.map(s=>({name:pretty(s.event),p:s.after_probability}))];
@@ -60,33 +58,31 @@ function timeline() {
 }
 function chart(points) {
   if (!points.length) return empty(state.entity ? 'Run research to record a forecast for this entity.' : 'Admit the dataset to start recording forecasts.');
-  const w=compact.matches?340:550, h=160, left=46, right=28, top=19, base=132;
+  const w=compact.matches?340:600, h=compact.matches?210:230, left=44, right=compact.matches?26:34, top=42, base=h-40;
   const values=points.map(o=>o.p);
   const lo=Math.max(0,Math.floor((Math.min(...values)-0.06)*10)/10);
   const hi=Math.min(1,Math.ceil((Math.max(...values)+0.06)*10)/10);
   const x=i=>left+i*(w-left-right)/Math.max(1,points.length-1);
   const y=p=>top+(hi-p)/(hi-lo)*(base-top);
   const line=points.reduce((s,el,i)=>i ? s+' H'+x(i)+' V'+y(el.p) : 'M'+x(i)+' '+y(el.p),'');
-  const ticks=[hi,(lo+hi)/2,lo];
+  const ticks=[hi,(lo+hi)/2,lo], last=points.length-1;
+  // A fall into the last point arrives as a vertical segment above it, so that value is labelled below the point.
+  const below=i=>i===last && i>0 && points[i-1].p>points[i].p;
   return ui`<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${points.map(p=>p.name+' '+pct(p.p)).join(', ')}">
-    <defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#b7ee80" stop-opacity=".24"/><stop offset="1" stop-color="#b7ee80" stop-opacity=".015"/></linearGradient></defs>
-    ${ticks.map(v=>ui`<line x1="${left}" x2="${w-right}" y1="${y(v)}" y2="${y(v)}" stroke="#455554" stroke-dasharray="3 5"/><text x="0" y="${y(v)+4}">${pct(v)}</text>`)}
-    <path d="${line} V${base} H${left} Z" fill="url(#shade)"/><path d="${line}" stroke="#b7ed83" stroke-width="3.5" stroke-linejoin="round" fill="none"/>
-    ${points.map((p,i)=>ui`<circle cx="${x(i)}" cy="${y(p.p)}" r="4.7" fill="#1d292c" stroke="#bcf68a" stroke-width="2.5"><title>${p.name}: ${pct(p.p)}</title></circle>
-      ${(i===0 || i===points.length-1) ? ui`<text class="pointlabel" x="${x(i)}" y="${y(p.p)-12}" text-anchor="middle">${pct(p.p)}</text>` : ''}
-      ${points.length<=5 || i===0 || i===points.length-1 ? ui`<text x="${x(i)}" y="155" text-anchor="middle">${p.short || p.name}</text>`:''}`)}
+    <defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop class="shade-top"/><stop class="shade-end" offset="1"/></linearGradient></defs>
+    ${ticks.map(v=>ui`<line class="grid" x1="${left}" x2="${w-right}" y1="${y(v)}" y2="${y(v)}"/><text class="axis" x="0" y="${y(v)+4}">${pct(v)}</text>`)}
+    ${points.map((p,i)=>below(i) ? '' : ui`<line class="drop" x1="${x(i)}" x2="${x(i)}" y1="${y(p.p)}" y2="${base}"/>`)}
+    <path d="${line} V${base} H${left} Z" fill="url(#shade)"/><path class="line" d="${line}"/>
+    ${points.map((p,i)=>ui`<circle class="dot ${i===last?'now':''}" cx="${x(i)}" cy="${y(p.p)}" r="4.5"><title>${p.name}: ${pct(p.p)}</title></circle>
+      ${(i===0 || i===last) ? ui`<text class="value ${i===last?'now':''}" x="${x(i)}" y="${below(i) ? y(p.p)+32 : y(p.p)-15}" text-anchor="middle">${pct(p.p)}</text>` : ''}
+      ${points.length<=5 || i===0 || i===last ? ui`<text class="xlabel" x="${x(i)}" y="${h-12}" text-anchor="middle">${p.short || p.name}</text>`:''}`)}
     </svg>`;
 }
-const palette=['#446d54','#9ccd7c','#5c8299','#aa8b72','#8e83a9'];
 function allocation(pf) {
   if (!Number.isFinite(pf.cash)) return empty('Rebalance the paper portfolio to see allocation.');
-  const items=pf.positions.map((p,i)=>({name:p.entity_code,w:p.weight,css:'c'+i%5,color:palette[i%5]}));
-  items.push({name:'Cash',w:pf.cash,css:'cash',color:'#d9e0dd'});
-  let offset=0;
-  return ui`<div class="allocation"><svg class="donut" viewBox="0 0 150 150" role="img" aria-label="${pct(1-pf.cash)} allocated">
-  ${items.map(o=>{const start=offset;offset+=o.w*100;return ui`<circle cx="75" cy="75" r="57" pathLength="100" transform="rotate(-90 75 75)" fill="none" stroke="${o.color}" stroke-width="16" stroke-dasharray="${o.w*100} ${100-o.w*100}" stroke-dashoffset="${-start}"/>`;})}
-  <text x="75" y="76" text-anchor="middle" class="big">${pct(1-pf.cash)}</text><text x="75" y="95" text-anchor="middle" class="label">invested</text></svg>
-  <div class="legend">${items.map(o=>ui`<div class="legrow"><span class="swatch ${o.css}"></span>${o.name}<strong>${pct(o.w)}</strong></div>`)}</div></div>`;
+  const rows=[...pf.positions.map(p=>[p.entity_code,p.weight,'']),['Cash',pf.cash,'quiet']];
+  return ui`<div class="allocation"><p class="invested"><b>${pct(1-pf.cash)}</b>invested</p>${rule(1-pf.cash,'thick')}
+  <div class="legend">${rows.map(([name,weight,tone])=>ui`<div class="legrow"><span>${name}</span>${rule(weight,tone)}<strong>${pct(weight)}</strong></div>`)}</div></div>`;
 }
 const eventNames={release:'Verified release',rumour:'Unverified rumour',poison:'Instruction-like passage'};
 function eventName(s) { return state.key ? s.event_id : eventNames[s.event] || s.event; }
@@ -101,12 +97,12 @@ function forecastTable(rows) {
 function overview() {
   const points=timeline(), last=points.at(-1), first=points[0], pf=state.portfolio;
   const probability=state.key && state.report && !state.report.forecast ? null : last?.p;
-  return ui`${heading('Desk overview',state.key ? (state.dataset.dataset_id || 'Waiting for dataset admission') : 'Synthetic walkthrough · Cutoff '+sample.cutoff,ui`<a class="btn primary" href="#research">${icon('research')}Open research</a>`)}
-  <div class="metrics">${metric('Forecast probability',pct(probability),state.entity || 'No entity selected','activity')}
-  ${metric('Paper positions',num(pf.positions.length),'Allocated entities','layers')}
-  ${metric('Cash reserve',pct(pf.cash),'Unallocated capital','cash')}
-  ${metric('Market shocks',num(state.shockTotal),'Recorded events','shocks')}</div>
-  <div class="split"><section class="panel chartpanel"><div class="panelhead"><div><h2>Forecast trajectory</h2><p>${state.key ? 'Recorded forecast versions' : 'Probability across the walkthrough'}</p></div>${state.entity && ui`<span class="ticker code">${state.entity}</span>`}</div>
+  return ui`${heading('Desk overview',state.key ? (state.dataset.dataset_id || 'Waiting for dataset admission') : 'Dataset '+sample.dataset+' · Cutoff '+sample.cutoff,ui`<a class="btn primary" href="#research">Open research</a>`)}
+  <div class="metrics">${metric('Forecast probability',pct(probability),state.entity || 'No entity selected',probability)}
+  ${metric('Paper positions',num(pf.positions.length),'Allocated entities')}
+  ${metric('Cash reserve',pct(pf.cash),'Unallocated capital',pf.cash)}
+  ${metric('Market shocks',num(state.shockTotal),'Recorded events')}</div>
+  <div class="split"><section class="panel chartpanel"><div class="panelhead"><div><h2>Forecast trajectory</h2><p>${state.key ? 'Recorded forecast versions' : 'Probability across the walkthrough'}</p></div>${state.entity && ui`<span class="ticker">${state.entity}</span>`}</div>
   ${chart(points)}${last && ui`<p class="chartnote">${points.length>1 ? delta(last.p-first.p)+' across displayed observations' : 'First recorded probability'}</p>`}</section>
   ${panel('Capital allocation',allocation(pf),linkAction('Details','page','portfolio'),'Current paper weights')}</div>
   ${panel('Shock ledger',eventTable((state.recentShocks || state.shocks).slice(0,4)),linkAction('View all','page','shocks'))}`;
@@ -124,7 +120,7 @@ function researchPage() {
   const f=sampleMode ? sample.forecast : r.forecast;
   const claims=sampleMode ? [[sample.citation.passage,'Baseline source',linkAction('Open receipt','citation','sample')]] :
     r.claims.map(c=>[c.claim,tag(c.support_status),linkAction('Open receipt','citation',c.claim_id)]);
-  return ui`${header}<div class="stack">${panel('Tribunal decision',ui`<p>${simple.finding}</p><div class="inline">${tag(sampleMode ? f.direction : r.judge.decision)} <strong>${pct(f?.probability)}</strong> <span class="dim">${f?.target?.definition || 'No forecast issued'}</span></div>`,runControl)}
+  return ui`${header}<div class="stack">${panel('Tribunal decision',ui`<p class="finding">${simple.finding}</p><div class="inline">${tag(sampleMode ? f.direction : r.judge.decision)} <strong>${pct(f?.probability)}</strong> <span class="dim">${f?.target?.definition || 'No forecast issued'}</span></div>${Number.isFinite(f?.probability) ? rule(f.probability) : ''}`,runControl)}
   ${panel('Research notes',ui`<div class="grid2 textcards">${[['Why it matters',simple.why_it_matters],['Risk',simple.risk],['Confidence',simple.confidence],['What changed',simple.change]].map(([a,b])=>ui`<div class="inset"><h3>${a}</h3><p>${b}</p></div>`)}</div>${simple.missing?.length ? ui`<p class="sub">Missing evidence · ${simple.missing.join(' ')}</p>`:''}`)}
   ${r && panel('Analyst perspectives',r.agents.map(a=>ui`<div class="entry"><h3>${a.role}</h3><p>${a.findings.join(' ')}</p><span class="sub">${a.invalidation}</span></div>`))}
   ${panel('Claim receipts',table(['Passage','Assessment','Evidence'],claims,'No factual claims proposed.'),'',r?'Citation coverage '+pct(r.metrics.citation_coverage)+' · '+r.metrics.supported+' of '+r.metrics.factual_claims+' supported':'Exact passage from the saved walkthrough')}</div>`;
@@ -153,7 +149,7 @@ function shocksPage() {
 function datasetPage() {
   const d=state.dataset, files=d.files || [];
   return ui`${heading('Dataset',state.key?'Admission status and source manifest.':'Source details for the synthetic walkthrough.',state.key?action('Ingest local manifest','ingest','',true):'')}
-  <div class="stack">${panel('Admission',ui`<div class="inline">${tag(d.status)}<strong>${d.dataset_id || 'Awaiting dataset'}</strong></div><p class="sub">Cutoff · ${d.cutoff ?? 'Not supplied'}</p>
+  <div class="stack">${panel('Admission',ui`<div class="inline">${tag(d.status)}<strong>${d.dataset_id || 'No dataset admitted'}</strong></div><p class="sub">Cutoff · ${d.cutoff ?? 'Not supplied'}</p>
   ${state.key && d.status==='awaiting_dataset' ? ui`<p>Place the official research files and manifest.json in the configured dataset directory, then ingest the local manifest.</p>`:''}`)}
   ${panel('Source files',state.key?table(['File','Rows','Admitted','After cutoff'],files.map(f=>[f.file,num(f.rows),num(f.stored),num(f.after_cutoff)]),'No source files admitted.'):table(['Cited file','Locator','Receipt'],[[sample.citation.file_name,sample.citation.record_locator,linkAction('Inspect','citation','sample')]],''))}
   ${panel('Forecast target',ui`<p>${d.target?.definition || 'No official target supplied.'}</p><span class="sub">${d.target?.horizon || ''} ${d.target?.benchmark ? '· '+d.target.benchmark:''}</span>`)}</div>`;

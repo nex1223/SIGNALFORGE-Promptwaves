@@ -174,7 +174,7 @@ def create_app(database=None, dataset_dir=None, key=None, limits=None, mutations
     @app.get("/", include_in_schema=False)
     def desk():
         return FileResponse(assets / "index.html", headers={"Content-Security-Policy":
-            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
+            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; "
             "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"})
 
     @app.get("/desk-sample.json", include_in_schema=False)

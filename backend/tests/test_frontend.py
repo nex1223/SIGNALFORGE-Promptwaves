@@ -16,8 +16,10 @@ def test_frontend_starts_without_private_data(tmp_path):
     with TestClient(create_app(tmp_path / "test.db", tmp_path, key="fixture")) as client:
         page = client.get("/")
         assert page.status_code == 200 and "SignalForge" in page.text
-        assert "connect-src 'self'" in page.headers["content-security-policy"]
-        for path in ("desk.css", "views.js", "desk.js", "mark.svg"):
+        policy = page.headers["content-security-policy"]
+        assert "connect-src 'self'" in policy and "font-src 'self'" in policy
+        for path in ("desk.css", "views.js", "desk.js", "mark.svg", "fonts/InstrumentSerif-Regular.woff2",
+                     "fonts/InstrumentSerif-Italic.woff2", "fonts/IBMPlexMono-Regular.ttf", "fonts/IBMPlexMono-Medium.ttf"):
             assert client.get("/desk-assets/" + path).status_code == 200
         assert client.get("/desk-sample.json").json()["dataset"] == "synthetic-tests-only"
         assert client.get("/api/v1/research?entity_code=TEST-A").status_code == 401

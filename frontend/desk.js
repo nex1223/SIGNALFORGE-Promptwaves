@@ -17,12 +17,13 @@ function sampleState() {
 function render() {
   const id=page();
   const nav=$('#navigation');
-  nav.innerHTML=Object.entries(pages).map(([key,title])=>ui`<a href="#${key}" class="navlink ${key===id?'active':''}" ${key===id?'aria-current=page':''}>${icon(key)}${title}</a>`.value).join('');
+  nav.innerHTML=Object.entries(pages).map(([key,title],i)=>ui`<a href="#${key}" class="navlink ${key===id?'active':''}" ${key===id?'aria-current=page':''}><span class="idx">${String(i+1).padStart(2,'0')}</span>${title}</a>`.value).join('');
   const current=nav.querySelector('.active');
   // On phones the nav is a sideways-scrolling strip; centre the current tab without scrolling the page.
   if(current && nav.scrollWidth>nav.clientWidth) nav.scrollLeft+=current.getBoundingClientRect().left-nav.getBoundingClientRect().left-(nav.clientWidth-current.offsetWidth)/2;
   $('#crumb').textContent=pages[id];
   $('#mode').textContent=state.key ? 'Connected' : 'Sample data';
+  $('#mode').classList.toggle('live',Boolean(state.key));
   $('#connect').textContent=state.key ? 'Disconnect' : 'Connect desk';
   $('#content').innerHTML=renderers[id]().value;
   $('#content').setAttribute('aria-busy',String(busy));
@@ -89,12 +90,12 @@ function shockForm() {
 }
 function showShock(s) {
   if(!state.key) {
-    dialog(eventName(s),ui`<p>${tag(s.status)}</p>${table(['Entity','Before','After','Change'],[[sample.forecast.entity_code,pct(s.before_probability),pct(s.after_probability),delta(s.after_probability-s.before_probability)]],'')}
+    dialog(eventName(s),ui`<p>${tag(s.status)}</p><div class="shift">${table(['Entity','Before','After','Change'],[[sample.forecast.entity_code,pct(s.before_probability),pct(s.after_probability),delta(s.after_probability-s.before_probability)]],'')}</div>
       <p class="sub">Affected entities · ${s.affected_entities.join(', ')}</p><p>Forecast version ${s.forecast_changed?'updated':'preserved'}.</p>
       <span class="sub">Walkthrough audit ID</span><code class="block">${s.audit_id}</code>`);return;
   }
   const rows=Object.entries(s.changes).map(([entity,c])=>[entity,pct(c.before.forecast?.probability),pct(c.after.forecast?.probability),delta(c.probability_delta)]);
-  dialog(s.event_id,ui`<p>${tag(s.integrity_status)}</p><p>${s.integrity_reasons.join(' ') || 'Matched an approved release.'}</p>${table(['Entity','Before','After','Change'],rows,'No affected entities.')}
+  dialog(s.event_id,ui`<p>${tag(s.integrity_status)}</p><p>${s.integrity_reasons.join(' ') || 'Matched an approved release.'}</p><div class="shift">${table(['Entity','Before','After','Change'],rows,'No affected entities.')}</div>
     ${Object.entries(s.changes).map(([entity,c])=>ui`<div class="entry"><strong>${entity}</strong><p>${c.after.simple.change}</p><p class="sub">${c.after.judge.rationale}</p></div>`)}
     <p>Paper cash · ${pct(s.portfolio_before.cash)} before / ${pct(s.portfolio_after.cash)} after</p>
     ${s.evidence_ids.map((eid,i)=>ui`<p>${linkAction('Open event passage '+(i+1),'document',eid)}</p>`)}
