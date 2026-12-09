@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.venv-win/
+.env
+data/
+*.sqlite*
+*.db
+# Never commit secrets or local-only settings
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+.claude/settings.local.json
+CLAUDE.local.md

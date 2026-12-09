@@ -1,0 +1,108 @@
+{
+  "dataset": "synthetic-tests-only",
+  "mode": "isolated synthetic demonstration",
+  "cutoff": 3,
+  "research": {
+    "finding": "The most recent verified indicators and available price movement lean favorable.",
+    "why_it_matters": "Only verified indicators can influence the estimate.",
+    "risk": "New or conflicting evidence can change this result.",
+    "missing": [],
+    "confidence": "Estimated probability for the defined outcome: 68%.",
+    "change": "First analysis of this evidence."
+  },
+  "citation": {
+    "passage": "Revenue rose.",
+    "file_name": "filings.csv",
+    "record_locator": "record 1, column text",
+    "content_hash": "34f49ad40ed28da84807ad869d84d4bd22f9e08b1ac5c3a1013f263b3e678100"
+  },
+  "forecast": {
+    "forecast_id": "fc_d182aae77483460db0a0d948b7b1e223",
+    "prior_forecast_id": null,
+    "entity_code": "TEST-A",
+    "view": "live",
+    "target": {
+      "definition": "Fixture-only binary event",
+      "horizon": "fixture interval",
+      "benchmark": "Fixture reference",
+      "source_locator": "test rule 1",
+      "kind": "positive_return"
+    },
+    "probability": 0.68,
+    "direction": "favorable",
+    "evidence_snapshot_id": "snap_62c70ed9da8bcd6fc4d5233830f1ec90",
+    "model_version": "signalforge-rules/1.0",
+    "prompt_version": "extractive-tribunal/1.0",
+    "created_at": "2026-12-09T17:02:05.713399+00:00",
+    "status": "unresolved",
+    "calibration": "Unevaluated heuristic probability.",
+    "disclosure": "SIGNALFORGE is an educational research prototype. Its outputs are not investment advice, recommendations, or promises of returns. All portfolio activity is simulated paper trading. Forecasts are uncertain and may be wrong."
+  },
+  "paper_portfolio": {
+    "positions": [
+      {
+        "entity_code": "TEST-A",
+        "sector": "Test sector",
+        "weight": 0.2
+      },
+      {
+        "entity_code": "TEST-B",
+        "sector": "Test sector",
+        "weight": 0.15
+      }
+    ],
+    "sector_weights": {
+      "Test sector": 0.35
+    },
+    "cash": 0.65,
+    "limits": {
+      "position": 0.2,
+      "sector": 0.35,
+      "gross": 0.8,
+      "max_drawdown": 0.1
+    },
+    "stress": {
+      "max_drawdown": 0.0,
+      "observations": 3,
+      "worst_period_return": 0.006951340615690027,
+      "scenario": "Buy and hold over admitted closes; cash earns zero."
+    }
+  },
+  "shocks": [
+    {
+      "event": "release",
+      "status": "admissible",
+      "before_probability": 0.68,
+      "after_probability": 0.57,
+      "forecast_changed": true,
+      "affected_entities": [
+        "TEST-A",
+        "TEST-B"
+      ],
+      "audit_id": "audit_02834cb50da34fbf90b9df8533b62b6e"
+    },
+    {
+      "event": "rumour",
+      "status": "needs_corroboration",
+      "before_probability": 0.57,
+      "after_probability": 0.57,
+      "forecast_changed": false,
+      "affected_entities": [
+        "TEST-A"
+      ],
+      "audit_id": "audit_859c3b4861434140984ba274af78b422"
+    },
+    {
+      "event": "poison",
+      "status": "quarantined",
+      "before_probability": 0.57,
+      "after_probability": 0.57,
+      "forecast_changed": false,
+      "affected_entities": [
+        "TEST-A"
+      ],
+      "audit_id": "audit_0459a521a1d74ac69d3cd9b672383104"
+    }
+  ],
+  "disclosure": "SIGNALFORGE is an educational research prototype. Its outputs are not investment advice, recommendations, or promises of returns. All portfolio activity is simulated paper trading. Forecasts are uncertain and may be wrong."
+}
