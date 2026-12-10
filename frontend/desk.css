@@ -4,7 +4,34 @@
 @font-face{font-family:"IBM Plex Mono";font-weight:500;src:url(fonts/IBMPlexMono-Medium.ttf) format("truetype");font-display:swap}
 
 /* Tokens. --dim stays above 4.5:1 even on the brightest part of the colour field; --ui is the 3:1 boundary for controls. */
-:root{color-scheme:dark;--page:#0b0a10;--surface:#121019;--fg:#f5f5f0;--soft:#c9c8cf;--dim:#9896a8;--line:rgba(180,170,255,.16);--line-2:rgba(180,170,255,.3);--ui:rgba(180,170,255,.6);--accent:#aee774;--lav:#b4aaff;--warn:#e8c36b;--bad:#f2907a;--serif:"Instrument Serif","Iowan Old Style","Palatino Linotype",Georgia,serif;--mono:"IBM Plex Mono","Cascadia Mono","SF Mono",Consolas,ui-monospace,monospace;--side:232px;--top:64px;--pad:clamp(20px,3.6vw,56px);--gap:clamp(40px,4.4vw,64px);--ease:cubic-bezier(.2,.7,.2,1);font:14px/1.6 var(--mono);color:var(--fg);background:var(--page);font-synthesis:none;-webkit-font-smoothing:antialiased;scrollbar-color:rgba(180,170,255,.3) transparent}
+:root{
+  color-scheme:dark;
+  --page:#0b0a10;
+  --surface:#121019;
+  --fg:#f5f5f0;
+  --soft:#c9c8cf;
+  --dim:#9896a8;
+  --line:rgba(180,170,255,.16);
+  --line-2:rgba(180,170,255,.3);
+  --ui:rgba(180,170,255,.6);
+  --accent:#aee774;
+  --lav:#b4aaff;
+  --warn:#e8c36b;
+  --bad:#f2907a;
+  --serif:"Instrument Serif","Iowan Old Style","Palatino Linotype",Georgia,serif;
+  --mono:"IBM Plex Mono","Cascadia Mono","SF Mono",Consolas,ui-monospace,monospace;
+  --side:232px;
+  --top:64px;
+  --pad:clamp(20px,3.6vw,56px);
+  --gap:clamp(40px,4.4vw,64px);
+  --ease:cubic-bezier(.2,.7,.2,1);
+  font:14px/1.6 var(--mono);
+  color:var(--fg);
+  background:var(--page);
+  font-synthesis:none;
+  -webkit-font-smoothing:antialiased;
+  scrollbar-color:rgba(180,170,255,.3) transparent;
+}
 *{box-sizing:border-box}
 ::selection{background:var(--accent);color:var(--page)}
 body{margin:0;min-height:100vh;display:grid;grid-template-columns:var(--side) minmax(0,1fr);grid-template-rows:auto 1fr auto}
@@ -96,8 +123,8 @@ h1{margin:0;font:400 clamp(48px,5.8vw,92px)/.94 var(--serif);letter-spacing:-.01
 .ev-gate{grid-column:3}
 .ev-effect{grid-column:4}
 .ev-name{display:block;margin-bottom:12px;font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:var(--soft)}
-.ev-quote{font:italic 400 clamp(25px,2.3vw,32px)/1.2 var(--serif);color:var(--fg);text-decoration:line-through 2px transparent}
-.poison .ev-quote{color:var(--dim);text-decoration-color:var(--bad)}
+.ev-quote{font:italic 400 clamp(25px,2.3vw,32px)/1.2 var(--serif);color:var(--fg)}
+.poison .ev-quote{color:var(--dim);text-decoration:line-through 2px var(--bad)}
 .ev-gate p,.ev-effect p{margin:10px 0 0;font-size:12px;line-height:1.55;color:var(--dim)}
 .ev-effect b{display:block;font:400 clamp(36px,3.2vw,48px)/1 var(--serif);letter-spacing:-.01em;white-space:nowrap}
 .ev-effect .arrow{margin:0 .14em;font-size:.62em;color:var(--dim)}
@@ -318,4 +345,7 @@ dialog{width:calc(100% - 16px);max-width:none;max-height:92vh}
 .dialoghead:before{left:20px}
 #dialog-body{padding:20px 20px 26px}
 }
+/* Forced-colour modes (Windows contrast themes) repaint text and borders in system colours. The figure is
+   drawn in the desk's own palette, so it keeps the desk's dark ground to stay legible. */
+@media(forced-colors:active){.signal{forced-color-adjust:none;background:var(--page)}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}

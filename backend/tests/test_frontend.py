@@ -1,4 +1,6 @@
 import json
+import re
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -8,7 +10,8 @@ from app.main import create_app
 from demo import walkthrough
 from serve import check_key, demo_app
 
-SAVED = Path(__file__).resolve().parents[2] / "examples" / "synthetic-walkthrough.json"
+ROOT = Path(__file__).resolve().parents[2]
+SAVED = ROOT / "examples" / "synthetic-walkthrough.json"
 
 
 def test_launcher_refuses_guessable_keys():
@@ -24,7 +27,8 @@ def test_frontend_starts_without_private_data(tmp_path):
         assert page.status_code == 200 and "SignalForge" in page.text
         policy = page.headers["content-security-policy"]
         assert "connect-src 'self'" in policy and "font-src 'self'" in policy
-        for path in ("desk.css", "views.js", "signal.js", "desk.js", "mark.svg", "fonts/InstrumentSerif-Regular.woff2",
+        for path in ("desk.css", "noscript.css", "views.js", "signal.js", "desk.js", "mark.svg",
+                     "fonts/InstrumentSerif-Regular.woff2",
                      "fonts/InstrumentSerif-Italic.woff2", "fonts/IBMPlexMono-Regular.ttf", "fonts/IBMPlexMono-Medium.ttf"):
             assert client.get("/desk-assets/" + path).status_code == 200
         assert client.get("/desk-sample.json").json()["dataset"] == "synthetic-tests-only"
@@ -64,3 +68,33 @@ def test_saved_walkthrough_matches_the_engine():
            [{k: v for k, v in s.items() if k != "audit_id"} for s in fresh["shocks"]]
     assert [(s["status"], s["before_probability"], s["after_probability"]) for s in saved["shocks"]] == [
         ("admissible", 0.68, 0.57), ("needs_corroboration", 0.57, 0.57), ("quarantined", 0.57, 0.57)]
+
+
+class InlineCode(HTMLParser):
+    """Collects anything in the page that a strict CSP would block: inline code, styles and handlers."""
+    def __init__(self):
+        super().__init__()
+        self.found, self.open_script = [], False
+
+    def handle_starttag(self, tag, attrs):
+        names = {name for name, _ in attrs}
+        if tag == "style" or "style" in names or any(name.startswith("on") for name in names):
+            self.found.append(tag)
+        if tag == "script" and "src" not in names:
+            self.found.append("inline script")
+        self.open_script = tag == "script"
+
+    def handle_data(self, data):
+        if self.open_script and data.strip():
+            self.found.append("script body")
+
+
+def test_page_needs_no_inline_code():
+    # The policy has no 'unsafe-inline', so the page and the markup its scripts build must not rely on it.
+    parser = InlineCode()
+    parser.feed((ROOT / "frontend" / "index.html").read_text(encoding="utf-8"))
+    assert parser.found == []
+    for script in ("desk.js", "views.js", "signal.js"):
+        source = (ROOT / "frontend" / script).read_text(encoding="utf-8")
+        assert not re.search(r"""\sstyle=["']|\son[a-z]+=["']|javascript:|eval\(|new Function""", source), script
+        assert "http://" not in source and "https://" not in source, script

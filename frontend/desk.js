@@ -47,7 +47,9 @@ function fail(message) {
 async function api(path, {method='GET',body,key=state.key}={}) {
   const headers={'X-Desk-Key':key};
   if(body!==undefined) headers['Content-Type']='application/json';
-  const response=await fetch('/api/v1/'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',credentials:'omit',redirect:'error'});
+  let response;
+  try{response=await fetch('/api/v1/'+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',credentials:'omit',redirect:'error'});}
+  catch{throw new Error('The desk could not be reached. Check that the local server is still running, then retry.');}
   let data=null;
   try{data=await response.json();}catch{if(response.ok)throw new Error('The desk sent an unreadable response. Retry.');}
   if(!response.ok) throw new Error((data?.error || 'Request failed with status '+response.status+'.')+(data?.request_id?' · '+data.request_id:''));
@@ -60,7 +62,9 @@ async function readEntity(key,entity,view) {
   return {report,history:records.forecasts};
 }
 async function loadLive(key,preferred='',view='live') {
-  const [dataset,registry,portfolio,events]=await Promise.all([api('dataset/status',{key}),api('forecasts?limit=50',{key}),
+  // One request tries the key first, so a mistyped key counts once towards the desk's failed-key pause, not four times.
+  const dataset=await api('dataset/status',{key});
+  const [registry,portfolio,events]=await Promise.all([api('forecasts?limit=50',{key}),
     api('portfolio/current',{key}), api('shocks?limit=30',{key})]);
   const entity=dataset.entities.includes(preferred)?preferred:(dataset.entities[0] || '');
   return {key,dataset,registry,portfolio,shocks:events.shocks,recentShocks:events.shocks,shockTotal:events.total,entity,view,
@@ -163,7 +167,10 @@ document.addEventListener('submit',event=>{
   event.preventDefault();const data=new FormData(form);
   execute(async()=>{
     if(form.id==='key-form'){
-      const next=await loadLive(data.get('key'));
+      // The key travels in an HTTP header, which carries printable ASCII only (the launcher enforces the same).
+      const key=String(data.get('key')).trim();
+      if(!/^[!-~]+$/.test(key))throw new Error('A desk key uses printable ASCII characters without spaces.');
+      const next=await loadLive(key);
       if(!modal.open || !form.isConnected)return;
       state=next;modal.close();render();notify('Connected to the local research desk.');
     } else {

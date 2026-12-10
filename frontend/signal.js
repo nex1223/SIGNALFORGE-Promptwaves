@@ -239,6 +239,16 @@ function signalFigure(canvas) {
     pointer.tx = event.clientX / innerWidth * 2 - 1;
     pointer.ty = event.clientY / innerHeight * 2 - 1;
   }
+  // Moving the window to a screen with another pixel density changes no CSS size, so the
+  // ResizeObserver stays silent. A query for the current density notices instead.
+  let density = null;
+  function watchDensity() {
+    density?.removeEventListener('change', onDensity);
+    density = matchMedia(`(resolution: ${devicePixelRatio || 1}dppx)`);
+    density.addEventListener('change', onDensity);
+  }
+  function onDensity() { resize(); watchDensity(); }
+  watchDensity();
   const sizes = new ResizeObserver(resize);
   const view = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; schedule(); });
   sizes.observe(canvas); view.observe(canvas);
@@ -248,6 +258,7 @@ function signalFigure(canvas) {
   document.fonts?.ready.then(() => { if (!running()) draw(); });
   return {stop() {
     cancelAnimationFrame(raf); sizes.disconnect(); view.disconnect();
+    density.removeEventListener('change', onDensity);
     document.removeEventListener('visibilitychange', schedule);
     still.removeEventListener('change', schedule);
     removeEventListener('pointermove', onPointer);
