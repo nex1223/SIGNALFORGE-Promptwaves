@@ -170,7 +170,8 @@ def ingest(db, folder: Path, request_id):
         reason = str(exc) if type(exc) is ValueError else ""
         # Avoid returning raw field values, local paths or validation payloads.
         safe = {"Source checksum mismatch.", "A mapped column is absent.", "A source identifier describes different records."}
-        raise Problem(422, f"Dataset import failed at {locator}. " + (reason if reason in safe else "Check schema, values and file mapping.")) from exc
+        detail = reason if reason in safe else "Check schema, values and file mapping."
+        raise Problem(422, f"Dataset import failed at {locator}. {detail}") from exc
     entities = [row[0] for row in db.execute("SELECT DISTINCT entity FROM documents WHERE origin='dataset' ORDER BY entity")]
     if not entities:
         raise Problem(422, "The import contains no historical records at or before the cutoff.")

@@ -13,7 +13,8 @@ def walkthrough():
     with TemporaryDirectory(prefix="signalforge-demo-") as temp:
         folder = Path(temp)
         data, *_ = write_fixture(folder)
-        app = create_app(folder / "demo.sqlite3", data, key="isolated-fixture")
+        # The in-process test client names its host "testserver".
+        app = create_app(folder / "demo.sqlite3", data, key="isolated-fixture", hosts=["testserver"])
         with TestClient(app, headers={"X-Desk-Key": "isolated-fixture"}) as client:
             def post(path, body=None):
                 result = client.post("/api/v1/" + path, json=body) if body else client.post("/api/v1/" + path)

@@ -1,6 +1,7 @@
 """Offline operator entry point for explicitly released binary outcomes."""
 import argparse
 import json
+import sqlite3
 from datetime import datetime, UTC
 from pathlib import Path
 
@@ -31,14 +32,14 @@ def scores(db):
     return {"resolved": row[0], "brier_score": row[1]}
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("database", type=Path)
     parser.add_argument("forecast_id")
     parser.add_argument("outcome", type=int, choices=(0, 1))
     parser.add_argument("released_at")
     parser.add_argument("source")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if not args.database.is_file():
         parser.error("Database does not exist.")
     try:
@@ -48,3 +49,9 @@ if __name__ == "__main__":
         parser.exit(2, f"Resolution refused: {exc.message}\n")
     except ValueError as exc:
         parser.exit(2, f"Resolution refused: {exc}\n")
+    except sqlite3.DatabaseError:
+        parser.exit(2, "Resolution refused: the file is not a readable SignalForge ledger.\n")
+
+
+if __name__ == "__main__":
+    main()

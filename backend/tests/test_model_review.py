@@ -1,3 +1,7 @@
+import http.server
+import json
+import threading
+
 import pytest
 
 from app import model_review
@@ -7,8 +11,6 @@ P = "/api/v1"
 
 
 def test_local_review_schema_repair_and_audit(admitted, monkeypatch):
-    import json
-
     calls = []
     monkeypatch.setenv("SIGNALFORGE_LOCAL_MODEL", "fixture:local")
     report = admitted.post(P + "/research/TEST-A/run").json()
@@ -56,3 +58,60 @@ def test_allegation_links_primary_response(api, dataset):
     assert context["relation"] == "primary_source_reports_no_fraud"
     doc = api.get(P + "/documents/" + context["evidence_id"]).json()
     assert doc["passage"] == "The auditors found no fraud."
+
+
+@pytest.fixture
+def local_server(monkeypatch):
+    """A stand-in model server on a free loopback port. Each test sets the reply it should give."""
+    reply = {"status": 200, "body": b"{}"}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(reply["status"])
+            self.end_headers()
+            self.wfile.write(reply["body"])
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(model_review, "LOCAL_SERVER", server.server_address)
+    yield reply
+    server.shutdown()
+    server.server_close()
+
+
+def test_local_transport_bounds_replies(local_server, monkeypatch):
+    local_server["body"] = json.dumps({"ok": True}).encode()
+    assert model_review.local_request("/api/show", {"model": "m"}, 3) == {"ok": True}
+    local_server["status"] = 500
+    with pytest.raises(OSError):
+        model_review.local_request("/api/show", {"model": "m"}, 3)
+    local_server["status"] = 200
+    monkeypatch.setattr(model_review, "MAX_RESPONSE", 1000)
+    local_server["body"] = b"[" + b"0," * 1000 + b"0]"
+    with pytest.raises(ValueError, match="Oversized"):
+        model_review.local_request("/api/chat", {}, 3)
+
+
+def test_unreachable_model_is_retryable_and_not_recorded(admitted, monkeypatch):
+    monkeypatch.setenv("SIGNALFORGE_LOCAL_MODEL", "fixture:local")
+    report = admitted.post(P + "/research/TEST-A/run").json()
+    calls = []
+
+    def stub(path, payload, timeout):
+        if path == "/api/show":
+            return {"details": {"format": "gguf"}, "model_info": {"architecture": "test"}}
+        calls.append(path)
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr(model_review, "local_request", stub)
+    url = f"{P}/research/{report['run_id']}/model-review"
+    first = admitted.post(url).json()
+    assert first["retryable"] is True
+    assert all(role["status"] == "unavailable" for role in first["roles"].values())
+    # Nothing was recorded, so the next request asks the model again instead of replaying a failure.
+    admitted.post(url)
+    assert len(calls) == 8

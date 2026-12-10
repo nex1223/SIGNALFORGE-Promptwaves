@@ -19,11 +19,15 @@ def inspect(path):
     return {"file": path.name, "sha256": checksum, "columns": columns}
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("files", type=Path, nargs="+")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
         print(json.dumps([inspect(p) for p in args.files], indent=2))
     except (OSError, ValueError, AttributeError, StopIteration, csv.Error):
         parser.exit(2, "Could not inspect a selected file. Check its path, type and header.\n")
+
+
+if __name__ == "__main__":
+    main()

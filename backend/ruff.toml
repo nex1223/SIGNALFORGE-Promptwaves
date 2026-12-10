@@ -1,0 +1,13 @@
+# Lint rules that CI enforces. Run from backend/: ../.venv/bin/python -m ruff check .
+line-length = 130
+target-version = "py312"
+cache-dir = "../.ruff_cache"
+
+[lint]
+# pycodestyle, Pyflakes, bugbear, pyupgrade, simplify, Ruff, returns, misc, blind except,
+# bandit security checks, and Pylint's import and error rules (including hidden-character checks).
+select = ["E", "F", "W", "B", "UP", "SIM", "RUF", "RET", "PIE", "BLE", "S", "PLC", "PLE"]
+
+[lint.per-file-ignores]
+# Tests assert, and one test deletes from each fixed table name to prove the tables are append-only.
+"tests/*" = ["S101", "S608"]

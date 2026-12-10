@@ -137,7 +137,7 @@ def run(db, entity, view, request_id):
         item = claim.model_dump()
         item["claim_id"] = "cl_" + digest([run_id, item["claim_id"]])[:32]
         verified.append(item)
-    ids = {c.claim_id: item["claim_id"] for c, item in zip(claims, verified)}
+    ids = {c.claim_id: item["claim_id"] for c, item in zip(claims, verified, strict=True)}
     ruling = decision.model_dump()
     for field in ("supporting_claims", "dissenting_claims"):
         ruling[field] = [ids[i] for i in ruling[field]]

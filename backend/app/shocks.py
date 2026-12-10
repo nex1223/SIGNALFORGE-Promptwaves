@@ -9,7 +9,7 @@ from .store import Problem, append, audit, digest, evidence, latest, put_documen
 
 
 def shock(db, item, limits, request_id):
-    started = time.monotonic()
+    started = time.perf_counter()
     identifier = "shock_" + digest(item.event_id)[:32]
     body_hash = digest(item.model_dump())
     existing = db.execute("SELECT body FROM ledger WHERE id=?", (identifier,)).fetchone()
@@ -73,6 +73,6 @@ def shock(db, item, limits, request_id):
                       "contradicting_evidence": sorted({eid for c in b["claims"] for eid in c["conflicting_evidence"]})}
     return append(db, "shock", identifier, {
         "shock_id": identifier, "event_id": item.event_id, "input_hash": body_hash, "integrity_status": state,
-        "integrity_reasons": reasons, "related_primary_evidence": corroboration, "affected_entities": entities, "evidence_ids": evidence_ids,
-        "changes": changes, "portfolio_before": previous, "portfolio_after": portfolio,
-        "audit_id": aid, "latency_ms": round((time.monotonic() - started) * 1000, 2), "disclosure": DISCLOSURE})
+        "integrity_reasons": reasons, "related_primary_evidence": corroboration, "affected_entities": entities,
+        "evidence_ids": evidence_ids, "changes": changes, "portfolio_before": previous, "portfolio_after": portfolio,
+        "audit_id": aid, "latency_ms": round((time.perf_counter() - started) * 1000, 2), "disclosure": DISCLOSURE})

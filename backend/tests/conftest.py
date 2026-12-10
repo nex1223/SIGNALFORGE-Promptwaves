@@ -5,6 +5,12 @@ from app.main import create_app
 from tests.fixtures import write_fixture
 
 
+@pytest.fixture(autouse=True)
+def test_client_host(monkeypatch):
+    # The in-process test client names its host "testserver". The desk refuses unknown hosts.
+    monkeypatch.setenv("SIGNALFORGE_ALLOWED_HOSTS", "testserver")
+
+
 @pytest.fixture
 def dataset(tmp_path):
     return write_fixture(tmp_path)

@@ -55,7 +55,7 @@ def rebalance(db, limits: Limits, request_id):
         histories[entity] = prices
         candidates.append((-research["forecast"]["probability"], entity, sectors.pop()))
     weights, sectors, positions, sector_totals = {}, {}, [], defaultdict(float)
-    for score, entity, sector in sorted(candidates):
+    for _, entity, sector in sorted(candidates):
         weight = round(min(limits.position, limits.sector - sector_totals[sector], limits.gross - sum(weights.values())), 10)
         if weight <= 0:
             excluded[entity] = "Position, sector or total invested limit reached."

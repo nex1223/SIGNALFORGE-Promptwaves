@@ -9,6 +9,9 @@ from pydantic import Field
 from .models import Contract
 from .store import Problem, encode
 
+# The adapter only ever talks to a model server on this machine.
+LOCAL_SERVER = ("127.0.0.1", 11434)
+MAX_RESPONSE = 1_000_000
 OBJECTIVES = {
     "Bull": "Select the passages that best support a favorable thesis.",
     "Bear": "Select the passages that best support an unfavorable thesis.",
@@ -23,14 +26,14 @@ class Selection(Contract):
 
 
 def local_request(endpoint, payload, timeout):
-    connection = http.client.HTTPConnection("127.0.0.1", 11434, timeout=timeout)
+    connection = http.client.HTTPConnection(*LOCAL_SERVER, timeout=timeout)
     try:
         connection.request("POST", endpoint, encode(payload).encode(), {"Content-Type": "application/json"})
         response = connection.getresponse()
         if response.status != 200:
             raise OSError("Local inference unavailable.")
-        body = response.read(1_000_001)
-        if len(body) > 1_000_000:
+        body = response.read(MAX_RESPONSE + 1)
+        if len(body) > MAX_RESPONSE:
             raise ValueError("Oversized model response.")
         return json.loads(body)
     finally:

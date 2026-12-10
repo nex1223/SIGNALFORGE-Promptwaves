@@ -1,8 +1,10 @@
+import hashlib
 import hmac
 import html
 import json
 import logging
 import os
+import re
 import sqlite3
 import time
 from collections import deque
@@ -30,14 +32,44 @@ ROOT = Path(__file__).resolve().parents[2]
 LOG = logging.getLogger("signalforge")
 PREFIX = "/api/v1"
 MAX_BODY = 64 * 1024
+# Pagination offsets past this would overflow SQLite's 64-bit integers; no ledger gets near it.
+MAX_OFFSET = 1_000_000_000
 AUTH = APIKeyHeader(name="X-Desk-Key", auto_error=False)
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
+HOST = re.compile(r"(?:\[([0-9a-f:.]+)\]|([a-z0-9.-]+))(?::[0-9]{1,5})?")
+SECURITY_HEADERS = [
+    (b"cache-control", b"no-store"), (b"x-content-type-options", b"nosniff"),
+    (b"referrer-policy", b"no-referrer"), (b"x-frame-options", b"DENY"),
+    (b"cross-origin-opener-policy", b"same-origin"), (b"cross-origin-resource-policy", b"same-origin"),
+    (b"permissions-policy", b"camera=(), microphone=(), geolocation=(), payment=()")]
+# Responses without a policy of their own (JSON, assets, errors) run no content and cannot be framed.
+# This also covers the copy of index.html under /desk-assets/, which must not escape the page's CSP.
+FALLBACK_POLICY = b"default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+
+
+def allowed_hosts(configured=None):
+    """Host names the desk answers to: loopback plus any configured extras, such as a tunnel's name.
+
+    Everything else is refused, which stops DNS rebinding. A rebinding page's requests carry the
+    attacker's host name, never a loopback one, so loopback names are always safe to allow.
+    """
+    names = configured if configured is not None else os.environ.get("SIGNALFORGE_ALLOWED_HOSTS", "").split(",")
+    return frozenset(LOCAL_HOSTS) | {name.strip().lower().strip("[]") for name in names if name.strip()}
+
+
+def host_name(value):
+    """The lower-case name in a Host header, without brackets or port, or None when malformed."""
+    match = HOST.fullmatch(value.strip().lower())
+    return match and (match[1] or match[2])
 
 
 class DeskBoundary:
-    """Authenticate before reading bodies. Bound chunked transfers as well as declared lengths."""
-    def __init__(self, app, key, mutations_per_minute, failed_keys_per_minute):
+    """Check the host and authenticate before reading bodies. Bound chunked transfers as well as declared lengths."""
+    def __init__(self, app, key, hosts, mutations_per_minute, failed_keys_per_minute):
         self.app = app
-        self.key = key.encode() if key else None
+        # Compare fixed-length digests, so response timing cannot reveal the key's length either.
+        self.key = hashlib.sha256(key.encode()).digest() if key else None
+        self.hosts = hosts
         self.limit = mutations_per_minute
         self.window = deque()
         # Failed key attempts across the whole desk. Past the limit every key check pauses for the
@@ -59,11 +91,11 @@ class DeskBoundary:
             nonlocal started
             if message["type"] == "http.response.start":
                 started = True
-                message["headers"] = list(message.get("headers", [])) + [
-                    (b"x-request-id", request_id.encode()), (b"cache-control", b"no-store"),
-                    (b"x-content-type-options", b"nosniff"), (b"referrer-policy", b"no-referrer"),
-                    (b"x-frame-options", b"DENY"),
-                    (b"permissions-policy", b"camera=(), microphone=(), geolocation=(), payment=()")]
+                sent = list(message.get("headers", []))
+                extra = [(b"x-request-id", request_id.encode()), *SECURITY_HEADERS]
+                if all(name.lower() != b"content-security-policy" for name, _ in sent):
+                    extra.append((b"content-security-policy", FALLBACK_POLICY))
+                message["headers"] = sent + extra
             await send(message)
 
         async def reject(code, detail):
@@ -81,16 +113,26 @@ class DeskBoundary:
                     raise
                 await reject(500, "Unexpected server error. Quote the request ID when reporting it.")
 
+        # A page on another site can point its own host name at 127.0.0.1 and then read this desk as
+        # same-origin. Its requests still carry that host name, so only known names are served.
+        if host_name(headers.get("host", "")) not in self.hosts:
+            return await reject(400, "Unknown host. Add it to SIGNALFORGE_ALLOWED_HOSTS to serve it.")
         if path.startswith(PREFIX) and path != PREFIX + "/health":
             keys = headers.getlist("x-desk-key")
             if not self.key:
                 return await reject(503, "Configure a desk key to enable access.")
+            # A request without a key is no guess. Other sites can make the browser send those (a
+            # no-cors fetch or a CORS preflight) but can never attach a key, so counting them would
+            # let any web page pause the desk for its operator.
+            if not keys:
+                return await reject(401, "Desk authentication required.")
             current = time.monotonic()
             while self.failures and self.failures[0] <= current - 60:
                 self.failures.popleft()
             if len(self.failures) >= self.failed_limit:
                 return await reject(429, "Too many failed key attempts. Try again in one minute.")
-            if len(keys) != 1 or not hmac.compare_digest(keys[0].encode("latin-1"), self.key):
+            offered = hashlib.sha256(keys[0].encode("latin-1")).digest()
+            if len(keys) != 1 or not hmac.compare_digest(offered, self.key):
                 self.failures.append(current)
                 return await reject(401, "Desk authentication required.")
         if scope["method"] in {"POST", "PUT", "PATCH"}:
@@ -109,7 +151,7 @@ class DeskBoundary:
             while True:
                 event = await receive()
                 if event["type"] == "http.disconnect":
-                    return
+                    return None
                 body.extend(event.get("body", b""))
                 if len(body) > MAX_BODY:
                     return await reject(413, "Request body exceeds the size limit.")
@@ -131,7 +173,7 @@ class DeskBoundary:
 
 
 def create_app(database=None, dataset_dir=None, key=None, limits=None, mutations_per_minute=60,
-               failed_keys_per_minute=30):
+               failed_keys_per_minute=30, hosts=None):
     database = Path(database or os.environ.get("SIGNALFORGE_DB", ROOT / "data" / "signalforge.sqlite3"))
     dataset_dir = Path(dataset_dir or os.environ.get("SIGNALFORGE_DATASET", ROOT / "data" / "official"))
     key = key if key is not None else os.environ.get("SIGNALFORGE_DESK_KEY")
@@ -144,7 +186,7 @@ def create_app(database=None, dataset_dir=None, key=None, limits=None, mutations
 
     app = FastAPI(title="SignalForge Research Desk", version="1.0", description=DISCLOSURE, lifespan=lifespan,
                   docs_url=None, redoc_url=None)
-    app.add_middleware(DeskBoundary, key=key, mutations_per_minute=mutations_per_minute,
+    app.add_middleware(DeskBoundary, key=key, hosts=allowed_hosts(hosts), mutations_per_minute=mutations_per_minute,
                        failed_keys_per_minute=failed_keys_per_minute)
     protected = [Depends(AUTH)]
 
@@ -267,7 +309,7 @@ def create_app(database=None, dataset_dir=None, key=None, limits=None, mutations
 
     @app.get(PREFIX + "/forecasts", dependencies=protected)
     def forecasts(limit: Annotated[int, Query(ge=1, le=200)] = 50,
-                  offset: Annotated[int, Query(ge=0)] = 0, entity_code: str | None = None,
+                  offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0, entity_code: str | None = None,
                   view: Literal["live", "historical"] | None = None):
         # One fixed statement; a filter left as NULL matches every row.
         params = {"entity": entity_code, "kind": "forecast_" + view if view else None,
@@ -302,7 +344,8 @@ def create_app(database=None, dataset_dir=None, key=None, limits=None, mutations
                                                 "disclosure": DISCLOSURE}
 
     @app.get(PREFIX + "/shocks", dependencies=protected)
-    def list_shocks(limit: Annotated[int, Query(ge=1, le=100)] = 30, offset: Annotated[int, Query(ge=0)] = 0):
+    def list_shocks(limit: Annotated[int, Query(ge=1, le=100)] = 30,
+                    offset: Annotated[int, Query(ge=0, le=MAX_OFFSET)] = 0):
         with transaction(database) as db:
             total = db.execute("SELECT COUNT(*) FROM ledger WHERE kind='shock'").fetchone()[0]
             rows = db.execute("""SELECT id, json_extract(body,'$.event_id') AS event_id,

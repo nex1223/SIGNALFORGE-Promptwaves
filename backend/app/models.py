@@ -1,3 +1,4 @@
+import unicodedata
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr, model_validator
@@ -78,9 +79,15 @@ class Limits(Contract):
 class ShockInput(Contract):
     @model_validator(mode="after")
     def valid_unicode(self):
-        for value in self.model_dump().values():
-            if value is not None:
-                value.encode("utf-8")
+        for name, value in self.model_dump().items():
+            if value is None:
+                continue
+            value.encode("utf-8")
+            # Identifiers are shown and compared verbatim, so control and invisible formatting
+            # characters (bidi overrides, zero-width joiners) could make two IDs look alike. The
+            # passage keeps them, because the integrity gate quarantines hidden text.
+            if name != "passage" and any(unicodedata.category(c) in ("Cc", "Cf") for c in value):
+                raise ValueError("Identifiers cannot contain control or invisible formatting characters.")
         return self
 
     event_id: Label
