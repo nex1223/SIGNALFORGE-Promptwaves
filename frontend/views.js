@@ -21,9 +21,10 @@ function delta(n) {
   return (val > 0 ? '+' : val < 0 ? '−' : '') + Math.abs(val) + ' pp';
 }
 // A hairline filled to a share of its width. The width is SVG geometry because the CSP forbids style attributes.
-function rule(share, tone='') {
+// With an earlier share, signal.js drains or fills the line from that value once it is on screen.
+function rule(share, tone='', from=null) {
   const width = Math.min(1, Math.max(0, share)) * 100;
-  return ui`<svg class="rule ${tone}" viewBox="0 0 100 2" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="2"/><rect class="fill" width="${width}" height="2"/></svg>`;
+  return ui`<svg class="rule ${tone}" ${Number.isFinite(from) ? ui`data-from="${from}"` : ''} viewBox="0 0 100 2" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="2"/><rect class="fill" width="${width}" height="2"/></svg>`;
 }
 function tag(status) {
   const tone = ['admissible','supported','favorable','ready'].includes(status) ? 'good' :
@@ -94,10 +95,35 @@ function eventTable(rows) {
 function forecastTable(rows) {
   return table(['Entity','Probability','Direction','Created','Record'],rows.map(f=>[f.entity_code,pct(f.probability),tag(f.direction),dated(f.created_at),linkAction('Inspect','forecast',f.forecast_id)]),'No forecasts have been recorded.');
 }
+// The walkthrough's opening: the product's claim beside the signal-path figure that signal.js draws.
+function hero() {
+  const f=sample.forecast;
+  return ui`<div class="pagehead hero"><div class="herocopy"><div class="kicker">Synthetic walkthrough</div>
+    <h1>Only <em>verified</em> evidence moves the forecast.</h1>
+    <p class="lede">SignalForge is a paper research desk. Bull, Bear and Forensic analysts read the same sources, every claim must match its exact source sentence, and a Judge turns what survives into a recorded probability. Rumours wait for corroboration. Text that tries to give the desk orders is quarantined.</p>
+    <div class="controls">${action('Play the three events','replay','',true)}<a class="btn" href="#research">Open research</a></div>
+    <ul class="facts"><li>No external calls</li><li>Append-only ledger</li><li>Paper trading only</li></ul></div>
+    <figure class="figure"><canvas class="signal" role="img" data-passage="${sample.citation.passage}" data-probability="${pct(f.probability)}" data-entity="${f.entity_code}"
+      aria-label="${'The source passage “'+sample.citation.passage+'” passes through a prism into Bull, Bear and Forensic readings. A Judge gate combines the verified readings into the '+f.entity_code+' baseline forecast of '+pct(f.probability)+'.'}"></canvas>
+      <figcaption><b>Fig. 1</b>Baseline research on ${f.entity_code}: one source passage, three readings, one ruling.</figcaption></figure></div>`;
+}
+const gateNotes={admissible:'Matched an approved reference by ID, entity and exact text.'};
+// Each saved event as a ruled row whose bottom hairline is its wire through the integrity gate.
+function trial() {
+  return panel('Three events, one gate',ui`<ol class="trial">${sample.shocks.map((s,i)=>{
+    const moved=s.after_probability!==s.before_probability;
+    return ui`<li class="event ${s.event} ${moved?'':'held'}"><span class="idx">${String(i+1).padStart(2,'0')}</span>
+      <div class="ev-what"><span class="ev-name">${eventNames[s.event] || s.event}</span><q class="ev-quote">${s.passage}</q></div>
+      <div class="ev-gate">${tag(s.status)}<p>${s.reasons?.[0] || gateNotes[s.status] || ''}</p></div>
+      <div class="ev-effect"><b>${moved ? ui`${pct(s.before_probability)}<span class="arrow">→</span>` : ''}<span class="count" ${moved ? ui`data-from="${s.before_probability}" data-to="${s.after_probability}"` : ''}>${pct(s.after_probability)}</span></b>
+        <p>${moved ? 'New forecast version for '+s.affected_entities.join(', ') : 'Forecast unchanged'}</p>${linkAction('Inspect','shock',s.event)}</div>
+      <span class="wire" aria-hidden="true"><i class="in"></i><i class="out"></i></span></li>`;
+  })}</ol>`,'','A verified release, an unverified rumour and a passage that tries to give the desk orders. Each meets the same integrity gate before it can touch the forecast.');
+}
 function overview() {
   const points=timeline(), last=points.at(-1), first=points[0], pf=state.portfolio;
   const probability=state.key && state.report && !state.report.forecast ? null : last?.p;
-  return ui`${heading('Desk overview',state.key ? (state.dataset.dataset_id || 'Waiting for dataset admission') : 'Dataset '+sample.dataset+' · Cutoff '+sample.cutoff,ui`<a class="btn primary" href="#research">Open research</a>`)}
+  return ui`${state.key ? heading('Desk overview',state.dataset.dataset_id || 'Waiting for dataset admission',ui`<a class="btn primary" href="#research">Open research</a>`) : ui`${hero()}${trial()}`}
   <div class="metrics">${metric('Forecast probability',pct(probability),state.entity || 'No entity selected',probability)}
   ${metric('Paper positions',num(pf.positions.length),'Allocated entities')}
   ${metric('Cash reserve',pct(pf.cash),'Unallocated capital',pf.cash)}
@@ -105,7 +131,7 @@ function overview() {
   <div class="split"><section class="panel chartpanel"><div class="panelhead"><div><h2>Forecast trajectory</h2><p>${state.key ? 'Recorded forecast versions' : 'Probability across the walkthrough'}</p></div>${state.entity && ui`<span class="ticker">${state.entity}</span>`}</div>
   ${chart(points)}${last && ui`<p class="chartnote">${points.length>1 ? delta(last.p-first.p)+' across displayed observations' : 'First recorded probability'}</p>`}</section>
   ${panel('Capital allocation',allocation(pf),linkAction('Details','page','portfolio'),'Current paper weights')}</div>
-  ${panel('Shock ledger',eventTable((state.recentShocks || state.shocks).slice(0,4)),linkAction('View all','page','shocks'))}`;
+  ${state.key ? panel('Shock ledger',eventTable(state.recentShocks.slice(0,4)),linkAction('View all','page','shocks')) : ''}`;
 }
 function entityControls() {
   if (!state.key || !state.dataset.entities.length) return '';

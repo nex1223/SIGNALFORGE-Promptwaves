@@ -45,6 +45,7 @@ email.
 - Real desk: `../.venv/bin/python serve.py`, then open `http://127.0.0.1:8000/`.
 - Synthetic demo desk (temporary, deleted on exit): `../.venv/bin/python serve.py --demo`
 - The frontend in `frontend/` is plain HTML, CSS and JS with no build step, served by FastAPI.
-  Check edits with `node --check frontend/desk.js frontend/views.js`.
+  Check edits with `node --check frontend/desk.js && node --check frontend/views.js && node --check frontend/signal.js`.
+  `node --check` reads only its first file argument, so each file needs its own call.
 
 See `README.md` for the API, the dataset manifest and the demo walkthrough.

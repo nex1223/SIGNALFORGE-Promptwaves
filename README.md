@@ -2,9 +2,44 @@
 
 [![tests](https://github.com/nex1223/SIGNALFORGE-Promptwaves/actions/workflows/tests.yml/badge.svg)](https://github.com/nex1223/SIGNALFORGE-Promptwaves/actions/workflows/tests.yml)
 
-SignalForge is the PromptWaves paper research desk: a FastAPI backend with a browser frontend that the same server delivers. It follows a claim from an anonymised source passage through the Bull, Bear, Forensic and Judge roles to a versioned probability and a constrained paper portfolio. A judge can release an event and retrieve both sides of the decision.
+**Only verified evidence moves the forecast.**
+
+SignalForge is the PromptWaves paper research desk: a FastAPI backend with a browser frontend that the same server delivers. It follows a claim from an anonymised source passage through the Bull, Bear, Forensic and Judge roles to a versioned probability and a constrained paper portfolio. Every factual claim must match its exact source sentence. A rumour waits for corroboration, and text that tries to give the desk orders is quarantined. Neither can move a forecast, and the tests check both. A judge can release an event and retrieve both sides of the decision.
 
 **Data status.** The supplied project material contained the blueprint and rules. The official market files, cutoff, horizon and target definition have yet to be supplied. A fresh desk reports `awaiting_dataset`. All numbers in the included walkthrough come from synthetic regression fixtures.
+
+## For reviewers
+
+### Five-minute tour
+
+1. Start the synthetic demo desk from `backend/` (setup is under [Run the backend](#run-the-backend)): `../.venv/bin/python serve.py --demo`, or `..\.venv-win\Scripts\python.exe serve.py --demo` on Windows. Choose any key of 16 or more characters when asked.
+2. Open `http://127.0.0.1:8000/`. Before you connect, the overview shows the saved synthetic walkthrough. A figure traces one source passage, `Revenue rose.`, through the Bull, Bear and Forensic readings and a Judge gate to TEST-A's 68% baseline forecast. Below it, three events meet the integrity gate. The verified release moves TEST-A to 57%. The unverified rumour and the instruction-like passage leave it at 57%. **Play the three events** replays them.
+3. Select **Connect desk**, enter your key, open **Market shocks** and add the release yourself: entity TEST-A, passage `Borrowing costs rose.`, reference ID `fixture-event`, any new event ID. The result shows the move, the event passages and the audit receipt.
+4. Run the tests from `backend/`: `../.venv/bin/python -m pytest -q`.
+
+### Claims and where they are checked
+
+| Claim | Code | Test in `backend/tests/` |
+|---|---|---|
+| Each factual claim quotes an exact sentence of an admitted source, with offsets, a record locator and a content hash. | `app/integrity.py` `verify` | `test_desk.py::test_citations_and_immutable_runs` |
+| Instruction-like or hidden text is quarantined, an unverified allegation needs corroboration, and neither moves a forecast. | `app/integrity.py` `assess` | `test_desk.py::test_untrusted_feed_cannot_move_forecast` |
+| A verified release creates a new, linked forecast version. Earlier reports and forecasts stay readable unchanged. | `app/shocks.py`, `app/research.py` | `test_desk.py::test_real_shock_immutable_and_scoped` |
+| Primary sources that conflict at the same time make the Judge abstain instead of forecasting. | `app/integrity.py` `conflicting_claims`, `app/research.py` `judge` | `test_desk.py::test_disagreement_and_missing_target` |
+| Flagged sources that share a five-word phrase are marked for review as possible coordination. | `app/integrity.py` `coordination` | `test_desk.py::test_coordination_and_denominator` |
+| The ledger and document tables are append-only. | `app/store.py` `initialize` | `test_desk.py::test_citations_and_immutable_runs` |
+| The paper portfolio respects position, sector, gross and drawdown limits, and falls back to cash when stress fails. | `app/portfolio.py` | `test_desk.py::test_portfolio_caps_and_stress`, `test_desk.py::test_drawdown_rejects_risky_allocation` |
+| A forecast is scored only against an outcome released after it was made and not in the future. | `app/scoring.py` | `test_desk.py::test_released_outcomes_only` |
+| Repeated wrong keys pause every key check, the correct key included. | `app/main.py` | `test_desk.py::test_repeated_wrong_keys_pause_every_key_check` |
+| The figures the desk shows before you connect are the ones the engine produces. | `demo.py` | `test_frontend.py::test_saved_walkthrough_matches_the_engine` |
+| The page may load and call only its own origin. | `app/main.py` `desk` | `test_frontend.py::test_frontend_starts_without_private_data` |
+
+### What SignalForge does not claim
+
+- No official results. The official dataset has yet to be supplied, so every figure here is synthetic.
+- No measured calibration. Probabilities come from the documented heuristic under [Forecasts, risk and integrity](#forecasts-risk-and-integrity).
+- No language model in the decision path. The default engine is deterministic Python with zero model calls. The optional local-model review cannot change facts, forecasts or weights.
+- A limited English indicator vocabulary, and one operator with one shared key. See [SECURITY.md](SECURITY.md) for what is out of scope.
+- No real money. All portfolio activity is simulated paper trading.
 
 ## Run the backend
 
@@ -44,7 +79,7 @@ To skip the key prompt, export `SIGNALFORGE_DESK_KEY` in the shell that starts t
 The server that runs the API also serves the frontend. There is no build step: `frontend/` holds plain HTML, CSS and JavaScript, served at `/` and `/desk-assets/`. Its typefaces, Instrument Serif and IBM Plex Mono, are self-hosted in `frontend/fonts/` under the SIL Open Font License, with each family's licence text alongside. IBM Plex Mono is shipped byte-for-byte as published, because its licence reserves the name "Plex" for unmodified files. Instrument Serif is a Latin subset.
 
 1. Start the server as above, then open `http://127.0.0.1:8000/`.
-2. Before you connect, the desk shows a synthetic walkthrough, labeled as such, from `examples/synthetic-walkthrough.json`. It makes no API calls.
+2. Before you connect, the desk shows a synthetic walkthrough, labeled as such, from `examples/synthetic-walkthrough.json`. It makes no API calls. On the overview, `frontend/signal.js` draws the signal-path figure in 3D with the Canvas 2D API and no libraries, and replays the three events. With reduced motion, the figure is a still frame and the events stay in their final state. Every figure and label is also in the page text.
 3. Select **Connect desk** and enter the key you chose at startup. The key is held in memory for that tab only. It is not written to cookies or storage. Reloading the page or selecting **Disconnect** clears it.
 
 The six views are Overview, Research, Forecasts, Portfolio, Market shocks and Dataset. A fresh desk shows empty states until the dataset is admitted. The Dataset view has the **Ingest local manifest** action. The page's Content Security Policy allows only same-origin scripts, styles, fonts and requests, so the desk makes no external calls.
@@ -173,7 +208,7 @@ Source text has no tool permissions. The desk bounds writes to 60 per minute per
 
 ## Model and tooling disclosure
 
-OpenAI Codex implemented the backend and the browser frontend. The frontend is dependency-free HTML, CSS and JavaScript. Python, FastAPI, Pydantic, SQLite, Uvicorn and Pytest are the principal dependencies. The default workflow makes zero paid or external model calls.
+OpenAI Codex implemented the backend and the browser frontend. Claude Code added the overview's signal-path figure and event replay, the reviewer guide and the walkthrough consistency test. The frontend is dependency-free HTML, CSS and JavaScript. Python, FastAPI, Pydantic, SQLite, Uvicorn and Pytest are the principal dependencies. The default workflow makes zero paid or external model calls.
 
 An optional review path uses an already-running local Ollama GGUF model. Configure local-only Ollama, then set `SIGNALFORGE_LOCAL_MODEL` to its installed model tag. The adapter connects only to loopback, verifies local model metadata, sends bounded passages as quoted data and accepts schema-validated selections of existing evidence IDs. Each role gets one repair attempt for invalid output. The optional model review has a separate receipt and cannot publish facts or alter forecasts or portfolio weights. The adapter was tested with controlled responses. No live model inference or official performance result is claimed. [Ollama chat API](https://docs.ollama.com/api/chat) · [Ollama local-only configuration](https://docs.ollama.com/faq)
 

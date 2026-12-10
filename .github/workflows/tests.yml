@@ -27,4 +27,4 @@ jobs:
         working-directory: backend
         run: python -m pytest -q
       - name: Frontend syntax check
-        run: node --check frontend/desk.js && node --check frontend/views.js
+        run: node --check frontend/desk.js && node --check frontend/views.js && node --check frontend/signal.js

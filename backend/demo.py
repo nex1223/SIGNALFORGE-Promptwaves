@@ -35,7 +35,8 @@ def walkthrough():
                 result = post("shocks", {"event_id": code, "entity_code": "TEST-A",
                                          "passage": passage, "reference_id": ref})
                 change = result["changes"]["TEST-A"]
-                shocks.append({"event": code, "status": result["integrity_status"],
+                shocks.append({"event": code, "passage": passage, "status": result["integrity_status"],
+                               "reasons": result["integrity_reasons"],
                                "before_probability": change["before"]["forecast"]["probability"],
                                "after_probability": change["after"]["forecast"]["probability"],
                                "forecast_changed": change["before"]["forecast"]["forecast_id"] !=

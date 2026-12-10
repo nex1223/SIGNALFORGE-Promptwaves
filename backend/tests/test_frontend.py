@@ -1,8 +1,14 @@
+import json
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
+from demo import walkthrough
 from serve import check_key, demo_app
+
+SAVED = Path(__file__).resolve().parents[2] / "examples" / "synthetic-walkthrough.json"
 
 
 def test_launcher_refuses_guessable_keys():
@@ -18,7 +24,7 @@ def test_frontend_starts_without_private_data(tmp_path):
         assert page.status_code == 200 and "SignalForge" in page.text
         policy = page.headers["content-security-policy"]
         assert "connect-src 'self'" in policy and "font-src 'self'" in policy
-        for path in ("desk.css", "views.js", "desk.js", "mark.svg", "fonts/InstrumentSerif-Regular.woff2",
+        for path in ("desk.css", "views.js", "signal.js", "desk.js", "mark.svg", "fonts/InstrumentSerif-Regular.woff2",
                      "fonts/InstrumentSerif-Italic.woff2", "fonts/IBMPlexMono-Regular.ttf", "fonts/IBMPlexMono-Medium.ttf"):
             assert client.get("/desk-assets/" + path).status_code == 200
         assert client.get("/desk-sample.json").json()["dataset"] == "synthetic-tests-only"
@@ -44,3 +50,17 @@ def test_desk_reopens_recorded_research_and_shocks(tmp_path):
         history = client.get(p + "forecasts?entity_code=TEST-A&view=live").json()
         assert [f["probability"] for f in history["forecasts"]] == [0.57, 0.68]
         assert history["total"] == 2
+
+
+def test_saved_walkthrough_matches_the_engine():
+    # The desk shows the saved walkthrough before anyone connects, so its figures must be ones the
+    # engine produces. Only identifiers and timestamps may differ between runs.
+    saved, fresh = json.loads(SAVED.read_text(encoding="utf-8")), walkthrough()
+    stable = ("probability", "direction", "target", "model_version", "prompt_version")
+    for field in ("dataset", "cutoff", "research", "citation", "paper_portfolio", "disclosure"):
+        assert saved[field] == fresh[field], field
+    assert {k: saved["forecast"][k] for k in stable} == {k: fresh["forecast"][k] for k in stable}
+    assert [{k: v for k, v in s.items() if k != "audit_id"} for s in saved["shocks"]] == \
+           [{k: v for k, v in s.items() if k != "audit_id"} for s in fresh["shocks"]]
+    assert [(s["status"], s["before_probability"], s["after_probability"]) for s in saved["shocks"]] == [
+        ("admissible", 0.68, 0.57), ("needs_corroboration", 0.57, 0.57), ("quarantined", 0.57, 0.57)]

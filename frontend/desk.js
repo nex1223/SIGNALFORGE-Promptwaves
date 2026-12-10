@@ -26,6 +26,7 @@ function render() {
   $('#mode').classList.toggle('live',Boolean(state.key));
   $('#connect').textContent=state.key ? 'Disconnect' : 'Connect desk';
   $('#content').innerHTML=renderers[id]().value;
+  mountSignal($('#content'));
   $('#content').setAttribute('aria-busy',String(busy));
   document.title=pages[id]+' · SignalForge';
 }
@@ -37,6 +38,7 @@ function dialog(title, content) {
   $('#dialog-title').textContent=title;
   $('#dialog-body').innerHTML=ui`<div class="dialogbody">${content}</div>`.value;
   if (!modal.open) modal.showModal();
+  animateGauges($('#dialog-body'));
 }
 function fail(message) {
   const feedback=modal.open && $('#dialog-body .error');
@@ -90,13 +92,17 @@ function shockForm() {
 }
 function showShock(s) {
   if(!state.key) {
-    dialog(eventName(s),ui`<p>${tag(s.status)}</p><div class="shift">${table(['Entity','Before','After','Change'],[[sample.forecast.entity_code,pct(s.before_probability),pct(s.after_probability),delta(s.after_probability-s.before_probability)]],'')}</div>
-      <p class="sub">Affected entities · ${s.affected_entities.join(', ')}</p><p>Forecast version ${s.forecast_changed?'updated':'preserved'}.</p>
+    dialog(eventName(s),ui`<p>${tag(s.status)}</p>${s.passage ? ui`<blockquote class="${s.status==='quarantined'?'struck':''}">${s.passage}</blockquote>`:''}
+      <p>${s.reasons?.[0] || gateNotes[s.status] || ''}</p><div class="shift">${table(['Entity','Before','After','Change'],[[sample.forecast.entity_code,pct(s.before_probability),pct(s.after_probability),delta(s.after_probability-s.before_probability)]],'')}</div>
+      ${rule(s.after_probability,'thick',s.before_probability)}<p class="sub">Affected entities · ${s.affected_entities.join(', ')}</p><p>Forecast version ${s.forecast_changed?'updated':'preserved'}.</p>
       <span class="sub">Walkthrough audit ID</span><code class="block">${s.audit_id}</code>`);return;
   }
   const rows=Object.entries(s.changes).map(([entity,c])=>[entity,pct(c.before.forecast?.probability),pct(c.after.forecast?.probability),delta(c.probability_delta)]);
   dialog(s.event_id,ui`<p>${tag(s.integrity_status)}</p><p>${s.integrity_reasons.join(' ') || 'Matched an approved release.'}</p><div class="shift">${table(['Entity','Before','After','Change'],rows,'No affected entities.')}</div>
-    ${Object.entries(s.changes).map(([entity,c])=>ui`<div class="entry"><strong>${entity}</strong><p>${c.after.simple.change}</p><p class="sub">${c.after.judge.rationale}</p></div>`)}
+    ${Object.entries(s.changes).map(([entity,c])=>{
+      const before=c.before.forecast?.probability, after=c.after.forecast?.probability;
+      return ui`<div class="entry"><strong>${entity}</strong>${Number.isFinite(after) ? rule(after,'thick',before) : ''}<p>${c.after.simple.change}</p><p class="sub">${c.after.judge.rationale}</p></div>`;
+    })}
     <p>Paper cash · ${pct(s.portfolio_before.cash)} before / ${pct(s.portfolio_after.cash)} after</p>
     ${s.evidence_ids.map((eid,i)=>ui`<p>${linkAction('Open event passage '+(i+1),'document',eid)}</p>`)}
     ${linkAction('Open audit receipt','audit',s.audit_id)}`);
@@ -104,6 +110,7 @@ function showShock(s) {
 async function commands(cmd,value) {
   switch(cmd) {
     case 'page': location.hash=value; return;
+    case 'replay': replayTrial(); return;
     case 'run':
       await api('research/'+part(state.entity)+'/run?view='+part(state.view),{method:'POST'});
       state=await loadLive(state.key,state.entity,state.view);notify('Research report ready.');break;
