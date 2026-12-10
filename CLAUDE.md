@@ -33,7 +33,7 @@ Run these from the project root and read the output. All of them must come back 
 git status --short                      # nothing unexpected staged
 git diff --cached --name-only           # no .env, data/, *.sqlite*, *.db, keys
 git diff --cached -- . ':!CLAUDE.md' | grep -nIiE "(ghp_|github_pat_|sk-[A-Za-z0-9_-]{16}|sk-ant-|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30}|-----BEGIN|/mnt/[a-z]/Users/|C:\\\\Users\\\\|/home/)"
-cd backend && ../.venv/bin/python -m pytest -q
+cd backend && ../.venv/bin/python -m ruff check . && ../.venv/bin/python -m pytest -q
 ```
 
 The `grep` must print nothing. It skips `CLAUDE.md` only because this file spells out the patterns. Commits are authored under the GitHub noreply address, never a personal
@@ -41,7 +41,7 @@ email.
 
 ## Running the project
 
-- Tests, from `backend/`: `../.venv/bin/python -m pytest -q`
+- Tests and lint, from `backend/`: `../.venv/bin/python -m pytest -q` and `../.venv/bin/python -m ruff check .`
 - Real desk: `../.venv/bin/python serve.py`, then open `http://127.0.0.1:8000/`.
 - Synthetic demo desk (temporary, deleted on exit): `../.venv/bin/python serve.py --demo`
 - The frontend in `frontend/` is plain HTML, CSS and JS with no build step, served by FastAPI.

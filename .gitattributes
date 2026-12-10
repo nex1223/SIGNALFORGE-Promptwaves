@@ -1,0 +1,4 @@
+# Store text with LF line endings whatever the contributor's platform or Git settings.
+* text=auto
+# Fonts and their licence texts ship byte-for-byte as published, so Git leaves them alone.
+frontend/fonts/** -text

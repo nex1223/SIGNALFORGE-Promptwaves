@@ -23,6 +23,14 @@ jobs:
           python-version: "3.12"
       - name: Install pinned dependencies
         run: python -m pip install -r backend/requirements-dev.txt
+      # The same scan CLAUDE.md asks for before every commit. This file and CLAUDE.md spell out the
+      # patterns, so they are the only ones skipped.
+      - name: No secrets or machine paths
+        run: |
+          ! git grep -nIiE '(ghp_|github_pat_|gho_|sk-[A-Za-z0-9_-]{16}|sk-ant-|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30}|-----BEGIN|/mnt/[a-z]/Users/|C:\\Users\\|/home/)' -- . ':!CLAUDE.md' ':!.github/workflows/tests.yml'
+      - name: Lint
+        working-directory: backend
+        run: python -m ruff check .
       - name: Backend tests
         working-directory: backend
         run: python -m pytest -q

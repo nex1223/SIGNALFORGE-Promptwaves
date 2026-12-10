@@ -15,12 +15,12 @@ SignalForge is the PromptWaves paper research desk: a FastAPI backend with a bro
 1. Start the synthetic demo desk from `backend/` (setup is under [Run the backend](#run-the-backend)): `../.venv/bin/python serve.py --demo`, or `..\.venv-win\Scripts\python.exe serve.py --demo` on Windows. Choose any key of 16 or more characters when asked.
 2. Open `http://127.0.0.1:8000/`. Before you connect, the overview shows the saved synthetic walkthrough. A figure traces one source passage, `Revenue rose.`, through the Bull, Bear and Forensic readings and a Judge gate to TEST-A's 68% baseline forecast. Below it, three events meet the integrity gate. The verified release moves TEST-A to 57%. The unverified rumour and the instruction-like passage leave it at 57%. **Play the three events** replays them.
 3. Select **Connect desk**, enter your key, open **Market shocks** and add the release yourself: entity TEST-A, passage `Borrowing costs rose.`, reference ID `fixture-event`, any new event ID. The result shows the move, the event passages and the audit receipt.
-4. Run the tests from `backend/`: `../.venv/bin/python -m pytest -q`.
+4. Run the tests and the linter from `backend/`: `../.venv/bin/python -m pytest -q` and `../.venv/bin/python -m ruff check .`.
 
 ### Claims and where they are checked
 
 | Claim | Code | Test in `backend/tests/` |
-|---|---|---|
+| --- | --- | --- |
 | Each factual claim quotes an exact sentence of an admitted source, with offsets, a record locator and a content hash. | `app/integrity.py` `verify` | `test_desk.py::test_citations_and_immutable_runs` |
 | Instruction-like or hidden text is quarantined, an unverified allegation needs corroboration, and neither moves a forecast. | `app/integrity.py` `assess` | `test_desk.py::test_untrusted_feed_cannot_move_forecast` |
 | A verified release creates a new, linked forecast version. Earlier reports and forecasts stay readable unchanged. | `app/shocks.py`, `app/research.py` | `test_desk.py::test_real_shock_immutable_and_scoped` |
@@ -29,9 +29,13 @@ SignalForge is the PromptWaves paper research desk: a FastAPI backend with a bro
 | The ledger and document tables are append-only. | `app/store.py` `initialize` | `test_desk.py::test_citations_and_immutable_runs` |
 | The paper portfolio respects position, sector, gross and drawdown limits, and falls back to cash when stress fails. | `app/portfolio.py` | `test_desk.py::test_portfolio_caps_and_stress`, `test_desk.py::test_drawdown_rejects_risky_allocation` |
 | A forecast is scored only against an outcome released after it was made and not in the future. | `app/scoring.py` | `test_desk.py::test_released_outcomes_only` |
-| Repeated wrong keys pause every key check, the correct key included. | `app/main.py` | `test_desk.py::test_repeated_wrong_keys_pause_every_key_check` |
+| A malformed official file is refused whole: nothing is stored, and no raw value is echoed back. | `app/ingest.py` | `test_ingest.py::test_malformed_files_are_refused_whole` |
+| Repeated wrong keys pause every key check, the correct key included. | `app/main.py` `DeskBoundary` | `test_desk.py::test_repeated_wrong_keys_pause_every_key_check` |
+| Requests without a key never count towards that pause, so another website cannot lock the operator out. | `app/main.py` `DeskBoundary` | `test_boundary.py::test_keyless_requests_never_pause_the_desk` |
+| The desk answers only to loopback host names and configured ones, which stops DNS rebinding. | `app/main.py` `allowed_hosts` | `test_boundary.py::test_unknown_hosts_are_refused` |
+| Every response, including errors and static files, carries the security headers. | `app/main.py` `DeskBoundary` | `test_boundary.py::test_every_response_carries_the_security_headers` |
 | The figures the desk shows before you connect are the ones the engine produces. | `demo.py` | `test_frontend.py::test_saved_walkthrough_matches_the_engine` |
-| The page may load and call only its own origin. | `app/main.py` `desk` | `test_frontend.py::test_frontend_starts_without_private_data` |
+| The page may load and call only its own origin, and needs no inline code. | `app/main.py` `desk` | `test_frontend.py::test_frontend_starts_without_private_data`, `test_frontend.py::test_page_needs_no_inline_code` |
 
 ### What SignalForge does not claim
 
@@ -50,7 +54,7 @@ cd backend
 ../.venv/bin/python serve.py
 ```
 
-The launcher asks for the private desk key without echoing it, then listens on `127.0.0.1:8000`. The key needs at least 16 characters. `python3 -c "import secrets; print(secrets.token_urlsafe(18))"` generates a suitable one. Reuse that key in the `X-Desk-Key` header. The API reference at `http://127.0.0.1:8000/docs` works offline. The machine-readable schema is at `/openapi.json`.
+The launcher asks for the private desk key without echoing it, then listens on `127.0.0.1:8000`. Add `--port 8080`, for example, if port 8000 is taken. The key needs at least 16 printable ASCII characters, because browsers send it in an HTTP header. `python3 -c "import secrets; print(secrets.token_urlsafe(18))"` generates a suitable one. Reuse that key in the `X-Desk-Key` header. The API reference at `http://127.0.0.1:8000/docs` works offline. The machine-readable schema is at `/openapi.json`.
 
 For a clean Linux or WSL installation, start in the project root.
 
@@ -70,9 +74,11 @@ Set-Location backend
 ..\.venv-win\Scripts\python.exe serve.py
 ```
 
-Use `requirements.txt` for the server alone. `requirements-dev.txt` also installs the test client and Pytest used by the walkthrough. Both use the checked-in dependency constraints.
+Use `requirements.txt` for the server alone. `requirements-dev.txt` also installs the test client and Pytest used by the walkthrough, and Ruff for linting. Both use the checked-in dependency constraints.
 
 To skip the key prompt, export `SIGNALFORGE_DESK_KEY` in the shell that starts the server (see `.env.example`).
+
+The desk answers only to the host names `127.0.0.1`, `localhost` and `[::1]`, which stops other websites from reaching it through DNS rebinding. To show it through a tunnel, add the tunnel's host name to `SIGNALFORGE_ALLOWED_HOSTS` (comma-separated) and read the tunnel advice in [SECURITY.md](SECURITY.md).
 
 ## Open the desk in a browser
 
@@ -101,6 +107,7 @@ Run these from `backend/` in WSL. The demo creates a temporary SQLite database, 
 ```bash
 ../.venv/bin/python demo.py
 ../.venv/bin/python -m pytest -q
+../.venv/bin/python -m ruff check .
 ```
 
 In the saved run, a synthetic verified event moved TEST-A's forecast from 68% to 57%. The unverified fraud allegation and the quarantined instruction both left it at 57%. The paper portfolio held 20% and 15% across two fixture entities in one sector, with 65% in cash. The output includes a source receipt, the precise synthetic target, the model version and an audit ID for each event. [Walkthrough output](examples/synthetic-walkthrough.json)
@@ -139,7 +146,7 @@ The following is a template. Replace every bracketed value from the official mat
 ```
 
 | Mapping | Meaning |
-|---|---|
+| --- | --- |
 | `columns.entity`, `columns.time` | Required for each source. All files use the same dataset clock. |
 | `columns.available` | Map a separate publication time whenever supplied. Omit only if event time is also the release time. Both times must be at or before the cutoff for historical admission. |
 | `columns.passage`, `columns.close` | Map at least one. A close must be finite and between 1e-12 and 1e15 in supplied units. The receipt records the original row and column. |
@@ -168,7 +175,7 @@ flowchart LR
 Every API route below is under `/api/v1`. Responses include `X-Request-ID`. Reads and writes require the desk key except for health.
 
 | Method and route | Result |
-|---|---|
+| --- | --- |
 | `GET /health` | Service and storage availability |
 | `POST /dataset/ingest`, `GET /dataset/status` | Local admission, data dictionary and cutoff |
 | `POST /research/{entity_code}/run` | Three perspectives, judge decision, simple explanation, price evidence, coverage and forecast or abstention |
@@ -204,11 +211,11 @@ The scorer rejects releases preceding the forecast and future release times. Res
 
 The paper engine ranks eligible entities by favorable probability, breaking ties by entity code. Demo settings cap each position at 20%, each sector at 35%, total invested at 80% and historical drawdown at 10%. Configure the four fractions via the server-side JSON environment variable `SIGNALFORGE_LIMITS` with keys `position`, `sector`, `gross` and `max_drawdown`. Stress replays buy-and-hold positions and cash over matching supplied close dates. If the combined history is incomplete or drawdown breaches the configured limit, the proposal is recorded and the published allocation is cash. Stress results describe the supplied history. Sharpe and live returns are unavailable.
 
-Source text has no tool permissions. The desk bounds writes to 60 per minute per server process and request bodies to 64 KiB. After 30 failed key attempts within a minute, it pauses every key check, the correct key included, until the minute has passed. Run a single worker for this shared judging desk. SQLite serialises writes and rejects updates and deletes to ledger records. The local operator controls the files and configuration. The shared desk key grants access to the whole desk. Private data, credentials and the database belong outside Git. [SECURITY.md](SECURITY.md) describes the threat model, the controls and how to report a problem.
+Source text has no tool permissions. The desk bounds writes to 60 per minute per server process and request bodies to 64 KiB. After 30 failed key attempts within a minute, it pauses every key check, the correct key included, until the minute has passed. Only requests that present a key count, so a web page that fires keyless requests at the desk cannot lock the operator out. Requests for any host name other than the loopback names and `SIGNALFORGE_ALLOWED_HOSTS` are refused. Run a single worker for this shared judging desk. SQLite serialises writes and rejects updates and deletes to ledger records. The local operator controls the files and configuration. The shared desk key grants access to the whole desk. Private data, credentials and the database belong outside Git. [SECURITY.md](SECURITY.md) describes the threat model, the controls and how to report a problem.
 
 ## Model and tooling disclosure
 
-OpenAI Codex implemented the backend and the browser frontend. Claude Code added the overview's signal-path figure and event replay, the reviewer guide and the walkthrough consistency test. The frontend is dependency-free HTML, CSS and JavaScript. Python, FastAPI, Pydantic, SQLite, Uvicorn and Pytest are the principal dependencies. The default workflow makes zero paid or external model calls.
+OpenAI Codex implemented the backend and the browser frontend. Claude Code added the overview's signal-path figure and event replay, the reviewer guide and the walkthrough consistency test. It also hardened the HTTP boundary (host checks, the keyless-request lockout fix, headers on every response, bounded offsets), added tests for the boundary, the importer's rejections and the operator tools, set up linting and a secret scan in CI, and fixed the high-contrast rendering. The frontend is dependency-free HTML, CSS and JavaScript. Python, FastAPI, Pydantic, SQLite, Uvicorn and Pytest are the principal dependencies. The default workflow makes zero paid or external model calls.
 
 An optional review path uses an already-running local Ollama GGUF model. Configure local-only Ollama, then set `SIGNALFORGE_LOCAL_MODEL` to its installed model tag. The adapter connects only to loopback, verifies local model metadata, sends bounded passages as quoted data and accepts schema-validated selections of existing evidence IDs. Each role gets one repair attempt for invalid output. The optional model review has a separate receipt and cannot publish facts or alter forecasts or portfolio weights. The adapter was tested with controlled responses. No live model inference or official performance result is claimed. [Ollama chat API](https://docs.ollama.com/api/chat) · [Ollama local-only configuration](https://docs.ollama.com/faq)
 
